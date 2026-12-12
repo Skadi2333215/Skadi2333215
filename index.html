@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#030610">
+<title>Skadi · 深空巡航</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#030610;color:#f5f8ff;font:15px system-ui,"Microsoft YaHei",sans-serif;--edge:clamp(16px,3vw,52px);--gold:#ffbf7e}
+a,button{display:flex;align-items:center;gap:9px;min-height:44px;color:inherit;text-decoration:none;font:inherit;border:0;background:none;cursor:pointer;padding:0}
+a:hover,button:hover,a:focus-visible,button:focus-visible,nav .on{color:var(--gold)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+[hidden]{display:none!important}
+canvas,#movie{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;object-fit:contain}
+canvas:active{cursor:grabbing}
+header,footer{position:fixed;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding-inline:var(--edge);pointer-events:none;text-shadow:0 1px 4px #000}
+header{top:0;padding-top:max(12px,env(safe-area-inset-top));padding-bottom:36px;background:linear-gradient(#020610a8,transparent)}
+footer{bottom:0;padding-bottom:max(15px,env(safe-area-inset-bottom));padding-top:38px;background:linear-gradient(transparent,#020610e8)}
+button,a,nav{pointer-events:auto}
+#home{letter-spacing:.05em;font-size:21px;font-weight:600}
+svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6}
+#home svg{width:41px;height:34px;color:var(--gold)}
+nav,.tools{display:flex;align-items:center;gap:clamp(16px,2.4vw,44px)}
+nav a{font-size:15px}
+small,#flag,.measure{color:var(--gold);font:14px Consolas,monospace}
+#card{position:fixed;top:49%;right:6%;transform:translateY(-50%);width:32%;max-width:422px;display:block;text-shadow:0 1px 4px #000;filter:drop-shadow(0 0 18px #030610);padding:12px;isolation:isolate}
+#card:before{content:"";position:absolute;inset:-20%;background:radial-gradient(ellipse,#030610eb 20%,transparent 72%);z-index:-1}
+#flag{letter-spacing:.14em}
+#card strong{display:flex;align-items:center;gap:10px;font-size:clamp(24px,3vw,43px);padding:8px 0 16px;border-bottom:1px solid #e6edff66}
+#info{display:block;margin:16px 0;color:#d9e8ff}
+.measure{display:flex;justify-content:space-between;line-height:1.8}
+#tip{position:fixed;top:calc(max(12px,env(safe-area-inset-top)) + 56px);left:50%;transform:translateX(-50%);white-space:nowrap;font-size:13px;color:#d3dfef;text-shadow:0 1px 5px #030610;pointer-events:none}
+#cross{position:fixed;border:1px solid var(--gold);border-radius:50%;pointer-events:none;box-shadow:0 0 12px #ffae501c}
+#cursor{position:fixed;bottom:0;left:0;background:var(--gold);height:2px;pointer-events:none}
+@media(max-width:720px){
+  body{font-size:14px}
+  nav{width:100%;justify-content:space-around;gap:5px}
+  nav a{font-size:14px}
+  nav small{display:none}
+  .tools{position:fixed;right:var(--edge);top:max(12px,env(safe-area-inset-top));gap:16px}
+  #card{width:calc(100% - 48px);max-width:none;bottom:82px;transform:none;top:auto;right:24px;padding:0}
+  #card strong{padding:5px 0;font-size:23px}
+  #info{margin:7px 0}
+  #tip{font-size:12px}
+}
+@media(max-height:550px){
+  #card{width:38%;top:50%;bottom:auto;right:5%;transform:translateY(-50%);font-size:12px}
+  #tip{display:none}
+  #card strong{font-size:20px;padding:4px 0}
+  #info{margin:4px 0}
+  .measure{font-size:12px}
+  footer{padding-bottom:4px}
+}
+</style>
+<canvas id="world" aria-label="深空星系。拖动旋转，滚轮或双指缩放，双击全屏。也可使用方向键和加减键。"></canvas>
+<img id="movie" hidden alt="Skadi 深空巡航动画">
+<header>
+<a id="home" href="https://github.com/Skadi2333215" aria-label="返回 Skadi 的 GitHub 主页"><svg viewBox="0 0 44 34"><circle cx="22" cy="17" r="11"/><ellipse cx="22" cy="17" rx="21" ry="4" transform="rotate(-21 22 17)"/></svg>Skadi</a>
+<div class="tools">
+<button id="play" aria-label="暂停巡航"><svg viewBox="0 0 24 24"><path id="symbol" d="M8 5V19M16 5V19" stroke-width="3"/></svg><span>暂停</span></button>
+<button id="full" aria-label="进入全屏"><svg viewBox="0 0 24 24"><path d="M9 4H4V9M15 4H20V9M4 15V20H9M15 20H20V15"/></svg><span>全屏</span></button>
+</div>
+</header>
+<div id="tip" role="status">正在载入星系…</div>
+<div id="cross" hidden></div>
+<a id="card" hidden target="_blank" rel="noopener">
+<span id="flag"></span>
+<strong><span id="name"></span><svg viewBox="0 0 24 24"><path d="M5 19L19 5M6 5H19V18"/></svg></strong>
+<span id="info"></span>
+<span class="measure">RANGE <span id="range"></span></span>
+<span class="measure">VELOCITY <span id="speed"></span></span>
+</a>
+<footer>
+<nav aria-label="项目">
+<a href="https://github.com/Skadi2333215/dayplan-releases" target="_blank" rel="noopener"><small>01</small>事历</a>
+<a href="https://github.com/Skadi2333215/cnki-research" target="_blank" rel="noopener"><small>02</small>知网文献检索</a>
+<a href="https://github.com/Skadi2333215/hypothesis-generator-openclaw-skill" target="_blank" rel="noopener"><small>03</small>研究假设生成器</a>
+</nav>
+</footer>
+<div id="cursor"></div>
+<script type="module" src="orbit.js"></script>
+</html>
