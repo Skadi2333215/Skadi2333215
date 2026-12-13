@@ -1,16 +1,16 @@
-import {add,cross,dot,len,unit,clamp,create,chase,engage,step,metrics,STEP,KM} from "./flight.js?v=3";
-import {engine} from "./renderer.js?v=3";
+import {add,cross,dot,len,unit,clamp,create,chase,engage,step,metrics,STEP,KM} from "./flight.js?v=4";
+import {engine} from "./renderer.js?v=4";
 
 const $=id=>document.getElementById(id),canvas=$("world");
 const s=create(), keys=new Set(), touches=new Map();
 const locks=[...document.querySelectorAll(".lock")],links=[...document.querySelectorAll("nav a")];
 const info=["Android 8.0+ · Calendar & Tasks","Windows · Literature Search","OpenClaw · Hypothesis Generation"];
 const coarse=matchMedia("(pointer:coarse)").matches;
-const focal=()=>Math.min(.68,.78*innerHeight/innerWidth)*(1-.115*Math.max(0,(s.engine-.47)/.53));
+const focal=()=>Math.min(.68,.78*innerHeight/innerWidth)*(1-.095*s.jet-.115*Math.max(0,(s.engine-.47)/.53));
 let view=chase(s,0,focal(),innerHeight/innerWidth);
 let dragYaw=0,dragPitch=0,dragRoll=0;
 const fmt=x=>Math.round(x*KM).toLocaleString("en-US");
-let boostTouch=false;
+let boostTouch=false,burstTap=false,brakeTap=false;
 let paused=matchMedia("(prefers-reduced-motion: reduce)").matches;
 let lock=-1,hover=null,timer,stickX=0,stickZ=0,braking=false,wheel=0,offline=false;
 function tip(msg,ms=4200){
@@ -28,7 +28,7 @@ function manual(){
   tip("");
 }
 function reset(){
-  dragYaw=dragPitch=dragRoll=0;keys.clear();touches.clear();braking=boostTouch=false;stickX=stickZ=wheel=0;
+  dragYaw=dragPitch=dragRoll=0;keys.clear();touches.clear();braking=boostTouch=burstTap=brakeTap=false;stickX=stickZ=wheel=0;
   $("stick").hidden=true;hover=null;
 }
 function closePanels(){
@@ -105,7 +105,7 @@ function instruments(){
   marker($("aim"),bow.x,bow.y);
   $("drift").hidden=s.auto||drift.z<.001||Math.hypot(drift.x-bow.x,drift.y-bow.y)<9;
   if(!$("drift").hidden)marker($("drift"),drift.x,drift.y);
-  const status=paused?"PAUSED":s.slow?"BRAKING":s.parked?"HOLD":s.match>=0?"SYNC":s.auto?"CRUISE":s.boost?"BOOST":"MANUAL";
+  const status=paused?"PAUSED":s.slow?"BRAKING":s.parked?"HOLD":s.match>=0?"SYNC":s.auto?"CRUISE":s.burst>0?"SUPER":s.boost?"BOOST":"MANUAL";
   $("status").textContent=status+"  ·  "+fmt(len(s.v))+" km/s";
   let i=lock;
   if(i<0&&hover)i=hit(...hover);
@@ -147,7 +147,12 @@ const keyMap=["KeyW","KeyS","KeyD","KeyA","KeyR","KeyF","KeyE","KeyQ","ArrowLeft
 window.addEventListener("keydown",e=>{
   if(offline||e.ctrlKey||e.metaKey||e.altKey)return;
   if(keyMap.includes(e.code)){
-    e.preventDefault();manual();keys.add(e.code);return;
+    e.preventDefault();manual();
+    if(!e.repeat&&!paused){
+      if(e.code==="Space")burstTap=true;
+      if(e.code==="KeyS")brakeTap=true;
+    }
+    keys.add(e.code);return;
   }
   if(e.repeat)return;
   if(e.code==="Escape"){$("hud").hidden=false;closePanels();return}
@@ -156,9 +161,9 @@ window.addEventListener("keydown",e=>{
 });
 window.addEventListener("keyup",e=>keys.delete(e.code));
 window.addEventListener("blur",reset);
-$("boost").onpointerdown=e=>{manual();boostTouch=true;e.target.setPointerCapture(e.pointerId)};
+$("boost").onpointerdown=e=>{manual();boostTouch=true;burstTap=!paused;e.target.setPointerCapture(e.pointerId)};
 $("boost").onlostpointercapture=()=>boostTouch=false;
-$("brake").onpointerdown=e=>{manual();braking=true;e.target.setPointerCapture(e.pointerId)};
+$("brake").onpointerdown=e=>{manual();braking=true;brakeTap=!paused;e.target.setPointerCapture(e.pointerId)};
 $("brake").onlostpointercapture=()=>braking=false;
 canvas.onpointerdown=e=>{
   canvas.setPointerCapture(e.pointerId);
@@ -208,8 +213,9 @@ function input(){
     yaw:axis("ArrowRight","ArrowLeft")+axis("KeyD","KeyA")+stickX+clamp(dragYaw*10,-1.5,1.5),
     pitch:axis("ArrowUp","ArrowDown")+axis("KeyR","KeyF")+stickZ+clamp(dragPitch*10,-1.5,1.5),
     roll:axis("KeyE","KeyQ")+dragRoll*10,
-    fast:keys.has("ShiftLeft")||keys.has("ShiftRight")||boostTouch,
-    brake:keys.has("Space")||keys.has("KeyS")||wheel<-.1||braking};
+    fast:keys.has("ShiftLeft")||keys.has("ShiftRight"),
+    turbo:keys.has("Space")||boostTouch||burstTap,
+    brake:brakeTap||keys.has("KeyS")||wheel<-.1||braking};
 }
 let last=0,acc=0,draw,scale=1,frameTime=20,update=0,adjust=0,dirty=true;
 window.addEventListener("resize",()=>dirty=true);
@@ -227,6 +233,7 @@ function scene(now){
     const match=s.match;
     while(acc>=STEP){step(s,c);acc-=STEP}
     if(match!==s.match)controls();
+    if(elapsed>0)brakeTap=burstTap=false;
     wheel*=Math.exp(-elapsed/240);
     const ease=Math.exp(-elapsed/100);
     dragYaw*=ease;dragPitch*=ease;dragRoll*=ease;
@@ -248,6 +255,6 @@ canvas.addEventListener("webglcontextlost",fallback);
 controls();
 engine(canvas).then(fn=>{
   draw=fn;
-  tip(paused?"已暂停 · 选择继续开始探索":coarse?"滑动掌舵 · 按住加速 · 点选星球":"拖动或方向键掌舵　Shift 加速　空格刹停");
+  tip(paused?"已暂停 · 选择继续开始探索":coarse?"滑动掌舵 · 按住喷气 · 点选星球":"拖动或方向键掌舵　空格超级喷气　S 刹停");
   requestAnimationFrame(scene);
 }).catch(err=>{console.error(err);fallback()});

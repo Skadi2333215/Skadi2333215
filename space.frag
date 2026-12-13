@@ -9,7 +9,8 @@ uniform sampler2D sky;
 uniform vec3 eye;
 uniform float phase,aspect,focal;
 uniform mat3 camera;
-uniform vec4 bodies[7];
+uniform vec4 bodies[8];
+uniform float lensScale;
 #define planet0 bodies[0]
 #define star bodies[3]
 const float PI=3.14159265, TAU=6.28318531;
@@ -80,7 +81,7 @@ vec4 disk(vec3 p,float order){
 // Each ray stays in the plane spanned by the observer and its initial tangent.
 vec3 blackHole(vec3 ray,vec3 bg){
     vec3 radial=normalize(eye);
-    float u=1./length(eye);
+    float u=lensScale/length(eye);
     float z=dot(ray,radial);
     vec3 side=ray-z*radial;
     float si=length(side);
@@ -262,7 +263,7 @@ vec3 shadePlanet(vec3 N,vec3 view,vec4 sphere,int id){
                 if(dot(N,blue)<.42&&length(b)<1.+elevation(normalize(b),id))cold*=.59;
             }
         }
-        if(id==4)base=vec3(.56,.73,.88)*(.79+.71*m+.24*relief);
+        if(id==4||id==7)base=vec3(.56,.73,.88)*(.79+.71*m+.24*relief);
         if(id==5)base*=vec3(.23,.26,.3);
         if(id==6)base=mix(vec3(.12,.14,.19),vec3(.67,.63,.53),sat(.45+2.*h+.39*m));
         if(id==1)lit=vec3(1.,.47,.19)*edge*(.025+day*.44);
@@ -319,7 +320,7 @@ void main(){
     float depth=1e8,mid=dot(-eye,rd);
     vec3 col=galaxy(rd,0.);
     int nearest=-1;
-    for(int i=0;i<7;i++){
+    for(int i=0;i<8;i++){
         vec4 b=bodies[i];
         vec2 h=hitSphere(eye,rd,b);
         if(h.x<0.)continue;
@@ -359,7 +360,7 @@ void main(){
         float spike=pow(abs(a.x),290.)+pow(abs(a.y),290.);
         col+=vec3(.16,.45,1.15)*(haze+exp(-d*1.33)*(.27*spike+.3*flare*flare));
     }
-    float impact=length(cross(eye,rd));
+    float impact=length(cross(eye,rd))/lensScale;
     bool farRing=dot(planet0.xyz,rd)>0.;
     if(farRing)col=rings(col,rd,depth);
     if(mid>0.&&depth>mid&&impact<16.){
@@ -367,6 +368,10 @@ void main(){
         col+=vec3(.095,.032,.009)*exp(-abs(impact-3.1)*1.38);
     }
     if(!farRing)col=rings(col,rd,depth);
+    // Match the debris pass projection so foreground worlds hide distant fragments.
+    if(mid>0.&&impact<2.60)depth=min(depth,mid);
+    float viewZ=depth*dot(rd,-camera[2]);
+    gl_FragDepth=clamp(1.-.02/max(.02,viewZ),0.,1.);
     float vig=1.-.33*dot(scr,scr)/(1.+dot(scr,scr));
     pixel=vec4(pow(1.-exp(-max(col,vec3(0.))),vec3(.49))*vig,1.);
 }

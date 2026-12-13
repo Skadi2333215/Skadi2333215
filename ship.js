@@ -105,11 +105,11 @@ export function spacecraft(gl){
           pos=nozzle+vec3(uv*.36,.11);
         }else{
           uv.y=corner.y;
-          float z=uv.y*(.78+1.52*throttle);
+          float z=uv.y*(.95+1.87*throttle);
           pos=nozzle+basis*vec3(.24*uv.x,.0,z);
         }
       }
-      gl_Position=vec4(pos.xy*lens*2.,-1.01*pos.z-.20,-pos.z);
+      gl_Position=vec4(pos.xy*lens*2.,-1.002*pos.z-.20,-pos.z);
     }`);
   shader(gl.FRAGMENT_SHADER,`#version 300 es
     precision highp float;
@@ -165,7 +165,7 @@ export function spacecraft(gl){
     gl.uniform2f(u("lens"),focal,focal/aspect);
     gl.uniform3fv(u("keyLight"),key);
     gl.uniform3fv(u("fillLight"),fill);
-    gl.uniform1f(u("throttle"),s.engine);
+    gl.uniform1f(u("throttle"),s.engine+.5*s.jet);
     gl.uniform1f(u("seconds"),s.t);
     gl.enable(gl.DEPTH_TEST);
     gl.clear(gl.DEPTH_BUFFER_BIT);

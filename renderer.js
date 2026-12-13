@@ -1,12 +1,13 @@
-import {spacecraft} from "./ship.js";
-import {unit,mul,cross,len,add,dot} from "./flight.js?v=3";
+import {debris} from "./debris.js";
+import {spacecraft} from "./ship.js?v=4";
+import {unit,mul,cross,len,add,dot,LENS_SCALE} from "./flight.js?v=4";
 export async function engine(canvas){
 
   const gl=canvas.getContext("webgl2",{antialias:true,alpha:false,depth:true,powerPreference:"high-performance"});
   if(!gl)throw Error("WebGL 2");
   const sky=new Image();
   sky.src="./milkyway.webp";
-  const [src]=await Promise.all([fetch("./space.frag?v=2").then(r=>r.text()),sky.decode()]);
+  const [src]=await Promise.all([fetch("./space.frag?v=4").then(r=>r.text()),sky.decode()]);
 
   const program=gl.createProgram();
   function attach(type,code){
@@ -41,7 +42,7 @@ export async function engine(canvas){
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.uniform1i(u("sky"),1);
-  const ice=iceField(gl),ship=spacecraft(gl);
+  const ice=iceField(gl),ship=spacecraft(gl),particles=debris(gl);
   return (s,focal,scale)=>{
     const r=Math.min(Math.max(devicePixelRatio,1.25),2304/innerWidth,1600/innerHeight)*scale;
     const w=Math.round(innerWidth*r),h=Math.round(innerHeight*r);
@@ -50,16 +51,20 @@ export async function engine(canvas){
     gl.useProgram(program);
     const camera=[...unit(cross(s.f,s.u)),...s.u,...mul(s.f,-1)];
     gl.uniform3fv(u("eye"),s.p);
-    gl.uniform4fv(u("bodies[0]"),s.b.slice(0,7).flatMap(b=>[...b.p,b.r]));
+    gl.uniform4fv(u("bodies[0]"),[...s.b.slice(0,7),s.b[8]].flatMap(b=>[...b.p,b.r]));
     gl.uniformMatrix3fv(u("camera"),false,camera);
     gl.uniform1f(u("focal"),focal);
     gl.uniform1f(u("phase"),s.t/84);
     gl.uniform1f(u("aspect"),h/w);
+    gl.uniform1f(u("lensScale"),LENS_SCALE);
+    gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.ALWAYS);
     gl.drawArrays(gl.TRIANGLES,0,3);
+    gl.disable(gl.DEPTH_TEST);
     const rel=add(s.p,s.b[0].p,-1);
     if(len(rel)<10)ice(rel,s.t,camera,focal,w,h);
+    const view=v=>[dot(v,cross(s.f,s.u)),dot(v,s.u),-dot(v,s.f)];
+    particles(s,camera,focal,w,h,view(unit(s.v)));
     if(s.hull){
-      const view=v=>[dot(v,cross(s.f,s.u)),dot(v,s.u),-dot(v,s.f)];
       ship(s,focal,h/w,view(unit(mul(s.p,-1))),view(unit(add(s.b[3].p,s.p,-1))));
     }
   };
