@@ -6,7 +6,7 @@
 <title>Skadi · 深空探索</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="sky.css?v=4">
-<canvas id="world" aria-label="深空星系。拖动转向，方向键驾驶，空格超级喷气，S 制动。按问号查看操作。"></canvas>
+<canvas id="world" aria-label="深空星系。拖动转向，W 抬头，S 俯冲，A D 转向，空格超级喷气，B 制动。按问号查看操作。"></canvas>
 <img id="movie" hidden alt="Skadi 深空巡航动画">
 <div id="hud">
 <header>
@@ -31,9 +31,9 @@
 </section>
 <section id="guide" class="panel" hidden>
 <div class="row"><small>FLIGHT MANUAL</small><button class="close" aria-label="关闭驾驶说明">×</button></div>
-<p class="desktop">飞船持续前进。拖动或方向键掌舵，A / D 左右转向，R / F 抬头与俯冲，Q / E 横滚。</p>
+<p class="desktop">飞船持续前进。按住鼠标左键连续转向，松开或按 Esc 释放光标。也可用方向键掌舵，A / D 左右转向，W / S 抬头与俯冲，Q / E 横滚。</p>
 <p class="touch">飞船持续前进。左侧摇杆或右侧滑动掌舵。按住喷气可持续加速，轻点制动停船。滑动可再次起飞。</p>
-<p class="desktop">W 提速，Shift 高速推进。空格触发超级喷气，长按持续加速，S 刹停。再次掌舵或加速起飞。空心圆标出实际速度方向。</p>
+<p class="desktop">按住 Shift 加速。空格触发超级喷气，长按持续加速，B 刹停。再次掌舵或加速起飞。空心圆标出实际速度方向。</p>
 <p>点选项目星球或在导航中锁定方向。匹配速度可伴飞。停船后星系继续运转，暂停会冻结模拟。</p>
 <p class="desktop">N 导航 · H 观景 · P 暂停 · C 巡航 · Esc 返回</p>
 <p class="touch">观景时轻点画面恢复仪表。</p>
@@ -53,4 +53,4 @@
 <button id="mode">观光巡航</button>
 </footer>
 </div>
-<script type="module" src="orbit.js?v=4"></script>
+<script type="module" src="orbit.js?v=5"></script>

@@ -1,5 +1,5 @@
-import {add,cross,dot,len,unit,clamp,create,chase,engage,step,metrics,STEP,KM} from "./flight.js?v=4";
-import {engine} from "./renderer.js?v=4";
+import {add,cross,dot,len,unit,clamp,create,chase,engage,step,metrics,STEP,KM} from "./flight.js?v=5";
+import {engine} from "./renderer.js?v=5";
 
 const $=id=>document.getElementById(id),canvas=$("world");
 const s=create(), keys=new Set(), touches=new Map();
@@ -28,6 +28,7 @@ function manual(){
   tip("");
 }
 function reset(){
+  releaseMouse();
   dragYaw=dragPitch=dragRoll=0;keys.clear();touches.clear();braking=boostTouch=burstTap=brakeTap=false;stickX=stickZ=wheel=0;
   $("stick").hidden=true;hover=null;
 }
@@ -143,19 +144,19 @@ function instruments(){
   $("data").textContent="RANGE  "+fmt(range)+" km"+(lock>=0||innerWidth>700?
     "\nCLOSING  "+fmt(closing)+" km/s"+(eta?"   ETA ~"+Math.ceil(range/closing)+"s":""):"");
 }
-const keyMap=["KeyW","KeyS","KeyD","KeyA","KeyR","KeyF","KeyE","KeyQ","ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Space","ShiftLeft","ShiftRight"];
+const keyMap=["KeyW","KeyS","KeyB","KeyD","KeyA","KeyR","KeyF","KeyE","KeyQ","ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Space","ShiftLeft","ShiftRight"];
 window.addEventListener("keydown",e=>{
   if(offline||e.ctrlKey||e.metaKey||e.altKey)return;
   if(keyMap.includes(e.code)){
     e.preventDefault();manual();
     if(!e.repeat&&!paused){
       if(e.code==="Space")burstTap=true;
-      if(e.code==="KeyS")brakeTap=true;
+      if(e.code==="KeyB")brakeTap=true;
     }
     keys.add(e.code);return;
   }
   if(e.repeat)return;
-  if(e.code==="Escape"){$("hud").hidden=false;closePanels();return}
+  if(e.code==="Escape"){reset();$("hud").hidden=false;closePanels();return}
   const action={KeyP:"pause",KeyH:"hide",KeyN:"menu",KeyC:"mode",Slash:"help"}[e.code];
   if(action){if(action!=="hide")$("hud").hidden=false;$(action).click()}
 });
@@ -165,7 +166,42 @@ $("boost").onpointerdown=e=>{manual();boostTouch=true;burstTap=!paused;e.target.
 $("boost").onlostpointercapture=()=>boostTouch=false;
 $("brake").onpointerdown=e=>{manual();braking=true;brakeTap=!paused;e.target.setPointerCapture(e.pointerId)};
 $("brake").onlostpointercapture=()=>braking=false;
+// Request lock only on an actual drag. A click still picks the planet under it.
+let steeringPointer=null,edgeYaw=0,edgePitch=0;
+function releaseMouse(){
+  steeringPointer=null;edgeYaw=edgePitch=0;
+  if(document.pointerLockElement===canvas)document.exitPointerLock();
+}
+function lockDrag(e){
+  steeringPointer=e.pointerId;
+  if(!canvas.requestPointerLock)return;
+  try{canvas.requestPointerLock()?.catch(()=>{});}catch{}
+}
+document.addEventListener("pointerlockchange",()=>{
+  edgeYaw=edgePitch=0;
+  if(document.pointerLockElement===canvas){
+    if(!touches.has(steeringPointer))releaseMouse(); // released during the permission prompt
+  }else if(steeringPointer!==null){
+    touches.delete(steeringPointer);
+    steeringPointer=null;
+    dragYaw=dragPitch=0;
+  }
+});
+function steer(dx,dy){
+  dragYaw=clamp(dragYaw+dx*.004,-.5,.5);
+  dragPitch=clamp(dragPitch-dy*.004,-.5,.5);
+}
+document.addEventListener("mousemove",e=>{
+  if(document.pointerLockElement===canvas&&steeringPointer!==null&&!paused)
+    steer(e.movementX,e.movementY);
+});
+window.addEventListener("mouseup",e=>{
+  if(e.button===0&&steeringPointer!==null){
+    touches.delete(steeringPointer);releaseMouse();
+  }
+});
 canvas.onpointerdown=e=>{
+  if(e.pointerType==="mouse"&&e.button!==0)return;
   canvas.setPointerCapture(e.pointerId);
   const stick=e.pointerType==="touch"&&e.clientX<innerWidth*.46&&!$("hud").hidden;
   const p={x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY,stick,moved:false};
@@ -174,14 +210,23 @@ canvas.onpointerdown=e=>{
   hover=null;
 };
 canvas.onpointermove=e=>{
+  if(document.pointerLockElement===canvas)return;
   const p=touches.get(e.pointerId),x=e.clientX,y=e.clientY;
   if(!p){
     if(e.pointerType==="mouse"){hover=[x,y];canvas.style.cursor=hit(x,y)>=0?"pointer":"grab"}
     return;
   }
   const dx=x-p.ox,dy=y-p.oy,d=Math.hypot(dx,dy);
-  if(d>5)p.moved=true;
+  if(d>5&&!p.moved){
+    p.moved=true;
+    if(e.pointerType==="mouse"&&!paused)lockDrag(e);
+  }
   if(!p.moved||paused)return;
+  // Browsers that deny pointer lock can keep turning by holding at an edge.
+  if(e.pointerType==="mouse"){
+    edgeYaw=x<3?-1:x>innerWidth-4?1:0;
+    edgePitch=y<3?1:y>innerHeight-4?-1:0;
+  }
   manual();
   const other=[...touches.values()].find(t=>t!==p);
   if(p.stick){
@@ -191,10 +236,11 @@ canvas.onpointermove=e=>{
   }else if(other&&!other.stick){
     const diff=Math.atan2(y-other.y,x-other.x)-Math.atan2(p.y-other.y,p.x-other.x);
     dragRoll+=Math.atan2(Math.sin(diff),Math.cos(diff));
-  }else{dragYaw+=(x-p.x)*.004;dragPitch+=(p.y-y)*.004}
+  }else steer(x-p.x,y-p.y);
   p.x=x;p.y=y;
 };
 function lift(e){
+  if(e.pointerId===steeringPointer)releaseMouse();
   const p=touches.get(e.pointerId);touches.delete(e.pointerId);
   if(!p)return;
   if(p.stick){stickX=stickZ=0;$("stick").hidden=true}
@@ -209,13 +255,13 @@ canvas.onpointerleave=()=>hover=null;
 canvas.onwheel=e=>{e.preventDefault();manual();wheel=clamp(wheel-e.deltaY*.003,-1,1)};
 function input(){
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
-  return {z:keys.has("KeyW")||wheel>.08?1:0,
-    yaw:axis("ArrowRight","ArrowLeft")+axis("KeyD","KeyA")+stickX+clamp(dragYaw*10,-1.5,1.5),
-    pitch:axis("ArrowUp","ArrowDown")+axis("KeyR","KeyF")+stickZ+clamp(dragPitch*10,-1.5,1.5),
+  return {z:wheel>.08?1:0,
+    yaw:axis("ArrowRight","ArrowLeft")+axis("KeyD","KeyA")+stickX+edgeYaw+clamp(dragYaw*10,-1.5,1.5),
+    pitch:axis("KeyW","KeyS")+axis("ArrowUp","ArrowDown")+axis("KeyR","KeyF")+stickZ+edgePitch+clamp(dragPitch*10,-1.5,1.5),
     roll:axis("KeyE","KeyQ")+dragRoll*10,
     fast:keys.has("ShiftLeft")||keys.has("ShiftRight"),
     turbo:keys.has("Space")||boostTouch||burstTap,
-    brake:brakeTap||keys.has("KeyS")||wheel<-.1||braking};
+    brake:brakeTap||keys.has("KeyB")||wheel<-.1||braking};
 }
 let last=0,acc=0,draw,scale=1,frameTime=20,update=0,adjust=0,dirty=true;
 window.addEventListener("resize",()=>dirty=true);
@@ -255,6 +301,6 @@ canvas.addEventListener("webglcontextlost",fallback);
 controls();
 engine(canvas).then(fn=>{
   draw=fn;
-  tip(paused?"已暂停 · 选择继续开始探索":coarse?"滑动掌舵 · 按住喷气 · 点选星球":"拖动或方向键掌舵　空格超级喷气　S 刹停");
+  tip(paused?"已暂停 · 选择继续开始探索":coarse?"滑动掌舵 · 按住喷气 · 点选星球":"W/S 俯仰　A/D 转向　Shift 加速　空格喷气　B 刹停");
   requestAnimationFrame(scene);
 }).catch(err=>{console.error(err);fallback()});

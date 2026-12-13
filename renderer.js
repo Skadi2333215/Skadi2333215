@@ -1,6 +1,6 @@
-import {debris} from "./debris.js";
-import {spacecraft} from "./ship.js?v=4";
-import {unit,mul,cross,len,add,dot,LENS_SCALE} from "./flight.js?v=4";
+import {debris} from "./debris.js?v=5";
+import {spacecraft} from "./ship.js?v=5";
+import {unit,mul,cross,len,add,dot,LENS_SCALE} from "./flight.js?v=5";
 export async function engine(canvas){
 
   const gl=canvas.getContext("webgl2",{antialias:true,alpha:false,depth:true,powerPreference:"high-performance"});
@@ -65,7 +65,7 @@ export async function engine(canvas){
     const view=v=>[dot(v,cross(s.f,s.u)),dot(v,s.u),-dot(v,s.f)];
     particles(s,camera,focal,w,h,view(unit(s.v)));
     if(s.hull){
-      ship(s,focal,h/w,view(unit(mul(s.p,-1))),view(unit(add(s.b[3].p,s.p,-1))));
+      ship(s,focal,h/w,view(unit(mul(s.p,-1))),view(unit(add(s.b[3].p,s.p,-1))),camera);
     }
   };
 }

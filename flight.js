@@ -152,7 +152,7 @@ export function chase(s,dt,lens,aspect){
   s.follow={f,u};
   const pitch=-Math.min(.095,.105*aspect/lens);
   const front=rotate(f,right,pitch),top=rotate(u,right,pitch);
-  const distance=Math.max(8.15,17.8*lens,8.8*lens/aspect)*(1+.12*s.engine);
+  const distance=Math.max(9.7,22.8*lens,10.5*lens/aspect)*(1+.12*s.engine);
   const height=distance*Math.min(.32,.17*aspect/lens);
   const offset=add(mul(front,-distance),top,height);
   const cam={...s,f:front,u:top,p:add(s.p,offset,3/(KM*1000))};
