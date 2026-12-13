@@ -37,7 +37,7 @@ svg{width:33px;height:29px;fill:none;stroke:var(--amber);stroke-width:1.35}
 #guide{left:auto;right:var(--edge);top:calc(max(10px,env(safe-area-inset-top)) + 56px);bottom:auto;font-size:13px;line-height:1.7}
 p{margin:6px 0 10px}
 .touch{display:none}
-#brake{position:absolute;right:var(--edge);bottom:76px;border:1px solid #fff5;width:54px;height:54px;border-radius:50%;touch-action:none;font-size:13px;background:#060c175e}
+#brake,#boost{position:absolute;right:var(--edge);bottom:76px;border:1px solid #fff5;width:54px;height:54px;border-radius:50%;touch-action:none;font-size:13px;background:#060c175e}
 #stick{width:100px;height:100px;background:#0b1b302f;border:1px solid #c7e2ff6b}
 #stick i{width:25px;height:25px;background:#dfedff85}
 @media(pointer:coarse){
@@ -65,6 +65,9 @@ p{margin:6px 0 10px}
 #arrow.sight{color:transparent;text-shadow:none;width:var(--size);height:var(--size);border:1px dashed #ffd6a8aa;border-radius:50%}
 @media(max-width:360px){
  #details .row{gap:7px}
- #brake{right:10px;bottom:134px;width:46px;height:46px}
+ #brake,#boost{right:10px;bottom:134px;width:46px;height:46px}
  #status{font-size:10px}
 }
+#boost{bottom:140px;background:#16334e73;border-color:#8acedfa3}
+@media(max-width:360px){#boost{bottom:190px}}
+@media(max-height:450px){#brake{bottom:62px}#boost{bottom:124px}}

@@ -45,8 +45,9 @@ const tour=[
   [2,[5,1,1]], [5,[-2,.6,-2]], [6,[3,1,-1]], [0,[4,.5,6]]
 ];
 export function create(){
-  const p=[-3,2.4,38], f=unit([-.364,-.063,-1]);
-  return {p,f,u:unit(cross(cross(f,up),f)),v:[-.08,0,-.24],t:0,b:system(0),auto:true,
+  const p=[-3,2.4,38], f=unit([-.195,.015,-1]);
+  return {p,f,u:unit(cross(cross(f,up),f)),v:mul(f,.24),t:0,b:system(0),auto:false,
+    bank:0,engine:.5,parked:false,steer:0,lift:0,
     leg:0,age:0,match:-1,slow:false,boost:false};
 }
 function cruise(s,dt){
@@ -88,24 +89,32 @@ export function engage(s){
     const cost=len(d)+7*(1-dot(s.f,unit(d)));
     if(cost<best){best=cost;s.leg=i}
   });
-  s.auto=true;s.age=0;s.match=-1;s.boost=false;
+  s.auto=true;s.age=0;s.match=-1;s.boost=false;s.parked=false;
 }
 export function step(s,c,dt=STEP){
   s.t+=dt;s.b=system(s.t);
   if(s.auto)cruise(s,dt);
   else{
-    turn(s,c.yaw*dt,c.pitch*dt,c.roll*dt);
-    const thrust=add(add(mul(s.f,c.z),unit(cross(s.f,s.u)),c.x),s.u,c.y);
-    if(c.brake||len(thrust)>.01)s.match=-1;
-    if(c.brake)s.v=approach(s.v,zero,dt*2.2);
-    else if(s.match>=0)s.v=approach(s.v,s.b[s.match].v,dt*1.8);
-    else if(len(thrust)>.01)s.v=add(s.v,thrust,dt*(c.fast?2.7:.64)/Math.max(1,len(thrust)));
-    if(c.fast){
-      s.boost=true;
-      if(len(s.v)>5.6)s.v=mul(unit(s.v),5.6);
-    }else if(len(s.v)>1.04&&(s.boost||len(thrust)>.01)){
-      s.v=mul(unit(s.v),Math.max(1.04,len(s.v)-dt*1.9));
-    }else s.boost=false;
+    // Assisted thrust steers the velocity towards the bow, retaining a little slip.
+    const response=1-Math.exp(-dt*10);
+    s.steer+=(clamp(c.yaw,-1.5,1.5)-s.steer)*response;
+    s.lift+=(clamp(c.pitch,-1.5,1.5)-s.lift)*response;
+    turn(s,s.steer*dt*1.22,s.lift*dt*1.1,c.roll*dt*1.45);
+    s.bank+=(clamp(s.steer,-1,1)*.69-s.bank)*(1-Math.exp(-dt*6));
+    if(c.brake||c.fast||c.z>0)s.match=-1;
+    if(c.brake)s.parked=true;
+    else if(c.fast||c.z>0||Math.abs(c.yaw)+Math.abs(c.pitch)>.01)s.parked=false;
+    s.boost=c.fast&&!s.parked&&s.match<0;
+    const speed=s.boost?5.6:c.z>0?2.15:1.04;
+    const target=s.match>=0?s.b[s.match].v:s.parked?zero:mul(s.f,speed);
+    const power=s.parked?3.2:s.match>=0?2.8:s.boost?3.6:1.65;
+    if(s.parked||s.match>=0)s.v=approach(s.v,target,dt*power);
+    else{
+      const v=approach([len(s.v),0,0],[speed,0,0],power*dt)[0];
+      const dir=add(s.v,s.f,Math.max(.06,len(s.v))*(Math.exp(5.5*dt)-1));
+      // With an opposite heading, brake before reversing direction.
+      s.v=dot(s.v,s.f)<-.45*len(s.v)?approach(s.v,zero,dt*3.2):mul(unit(dir),v);
+    }
   }
   s.slow=false;
   for(const [i,b] of s.b.entries()){
@@ -116,6 +125,34 @@ export function step(s,c,dt=STEP){
     const cap=Math.min(Math.sqrt(3.6*Math.max(0,gap)),gap/dt);
     if(closing>cap){s.v=add(s.v,n,cap-closing);s.slow||=closing-cap>.0001}
   }
+  const power=s.auto||s.parked||s.match>=0||s.slow?0:s.boost?1:c.z>0?.74:.47;
+  s.engine+=(power-s.engine)*(1-Math.exp(-9*dt));
   s.p=add(s.p,s.v,dt);
 }
-export const idle=()=>({x:0,y:0,z:0,yaw:0,pitch:0,roll:0,fast:false,brake:false});
+export const idle=()=>({z:0,yaw:0,pitch:0,roll:0,fast:false,brake:false});
+
+// Chase camera. Smooth the frame independently of the ship's thrust and bank.
+// The hull is modelled in 5 m units, with the local +Z axis pointing aft.
+export function chase(s,dt,lens,aspect){
+  if(s.auto){
+    s.follow=null;
+    return s;
+  }
+  const a=1-Math.exp(-dt*8.5);
+  const prev=s.follow||s;
+  const f=unit(add(mul(prev.f,1-a),s.f,a));
+  const right=unit(cross(f,add(mul(prev.u,1-a),s.u,a)));
+  const u=unit(cross(right,f));
+  s.follow={f,u};
+  const pitch=-Math.min(.095,.105*aspect/lens);
+  const front=rotate(f,right,pitch),top=rotate(u,right,pitch);
+  const distance=Math.max(5.9,12.2*lens,6.2*lens/aspect)*(1+.12*s.engine);
+  const height=distance*Math.min(.32,.17*aspect/lens);
+  const offset=add(mul(front,-distance),top,height);
+  const cam={...s,f:front,u:top,p:add(s.p,offset,5/(KM*1000))};
+  const shipUp=rotate(s.u,s.f,s.bank);
+  const local=v=>[dot(v,right),dot(v,top),-dot(v,front)];
+  cam.hull={matrix:[...local(cross(s.f,shipUp)),...local(shipUp),...local(mul(s.f,-1))],
+    offset:[0,-height,-distance]};
+  return cam;
+}

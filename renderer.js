@@ -1,7 +1,8 @@
-import {unit,mul,cross,len,add} from "./flight.js";
+import {spacecraft} from "./ship.js";
+import {unit,mul,cross,len,add,dot} from "./flight.js?v=3";
 export async function engine(canvas){
 
-  const gl=canvas.getContext("webgl2",{antialias:false,alpha:false,depth:false,powerPreference:"high-performance"});
+  const gl=canvas.getContext("webgl2",{antialias:true,alpha:false,depth:true,powerPreference:"high-performance"});
   if(!gl)throw Error("WebGL 2");
   const sky=new Image();
   sky.src="./milkyway.webp";
@@ -40,7 +41,7 @@ export async function engine(canvas){
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.uniform1i(u("sky"),1);
-  const ice=iceField(gl);
+  const ice=iceField(gl),ship=spacecraft(gl);
   return (s,focal,scale)=>{
     const r=Math.min(Math.max(devicePixelRatio,1.25),2304/innerWidth,1600/innerHeight)*scale;
     const w=Math.round(innerWidth*r),h=Math.round(innerHeight*r);
@@ -57,6 +58,10 @@ export async function engine(canvas){
     gl.drawArrays(gl.TRIANGLES,0,3);
     const rel=add(s.p,s.b[0].p,-1);
     if(len(rel)<10)ice(rel,s.t,camera,focal,w,h);
+    if(s.hull){
+      const view=v=>[dot(v,cross(s.f,s.u)),dot(v,s.u),-dot(v,s.f)];
+      ship(s,focal,h/w,view(unit(mul(s.p,-1))),view(unit(add(s.b[3].p,s.p,-1))));
+    }
   };
 }
 
