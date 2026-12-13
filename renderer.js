@@ -1,6 +1,6 @@
-import {debris} from "./debris.js?v=5";
+import {debris} from "./debris.js?v=6";
 import {spacecraft} from "./ship.js?v=5";
-import {unit,mul,cross,len,add,dot,LENS_SCALE} from "./flight.js?v=5";
+import {unit,mul,cross,len,add,dot,LENS_SCALE} from "./flight.js?v=6";
 export async function engine(canvas){
 
   const gl=canvas.getContext("webgl2",{antialias:true,alpha:false,depth:true,powerPreference:"high-performance"});

@@ -47,7 +47,7 @@ const tour=[
 ];
 export function create(){
   const p=[-3,2.4,38], f=unit([-.195,.015,-1]);
-  return {p,f,u:unit(cross(cross(f,up),f)),v:mul(f,.24),t:0,b:system(0),auto:false,
+  return {p,f,u:unit(cross(cross(f,up),f)),v:mul(f,.24),t:0,b:system(0),auto:true,wide:1,tilt:0,route:-1,arrived:false,
     burst:0,jet:0,bank:0,engine:.5,parked:false,steer:0,lift:0,
     leg:0,age:0,match:-1,slow:false,boost:false};
 }
@@ -68,20 +68,76 @@ function cruise(s,dt){
   const speed=Math.min(s.leg===0?.31:2.85,Math.sqrt(1.9*dist),.07+dist*.52);
   s.v=approach(s.v,add(b.v,dir,speed),dt*1.25);
   // Frame the first ring and the lens together, then follow the arriving world.
-  const weight=s.leg===0?clamp(.38-s.age*.035,0,.38):0;
+  const weight=s.leg===0?.94:0;
   const gaze=unit(add(unit(delta),unit(mul(s.p,-1)),weight));
-  let axis=cross(s.f,gaze),angle=Math.acos(clamp(dot(s.f,gaze),-1,1));
-  axis=len(axis)<1e-7?s.u:unit(axis);
-  const amount=Math.min(.44*dt,angle*dt*1.65);
-  s.f=unit(rotate(s.f,axis,amount));
-  s.u=rotate(s.u,axis,amount);
-  const level=cross(cross(s.f,up),s.f);
-  if(len(level)>.05)s.u=unit(add(s.u,unit(level),dt*.85));
+  face(s,gaze,dt,.44);
   s.age+=dt;
   if((dist<.36&&s.age>4)||s.age>Math.max(60,len(target)/2+40)){
     s.leg=(s.leg+1)%tour.length;
     s.age=0;
   }
+}
+function face(s,gaze,dt,rate,vertical=up){
+  let axis=cross(s.f,gaze),angle=Math.acos(clamp(dot(s.f,gaze),-1,1));
+  axis=len(axis)<1e-7?s.u:unit(axis);
+  const amount=Math.min(rate*dt,angle*dt*(rate>.5?3.6:1.65));
+  s.f=unit(rotate(s.f,axis,amount));
+  s.u=rotate(s.u,axis,amount);
+  const level=cross(cross(s.f,vertical),s.f);
+  if(len(level)>.05)s.u=unit(add(s.u,unit(level),dt*.85));
+  const bank=clamp(dot(axis,s.u)*-amount/dt,-1,1)*.45;
+  s.bank+=(bank-s.bank)*(1-Math.exp(-dt*4));
+}
+export function pilot(s){
+  s.auto=false;s.route=-1;s.arrived=false;s.steer=s.lift=0;
+}
+function automatic(s,id){
+  s.auto=true;s.route=id;s.arrived=false;s.match=-1;
+  s.age=0;s.burst=0;s.boost=false;s.parked=false;
+}
+export function navigate(s,id){
+  automatic(s,id);
+  s.detour=null;s.north=null;
+}
+// In the destination's moving frame, aim just outside the nearest occluding
+// limb. Keep the chosen side while passing it, even for a head-on approach.
+function approachCourse(s,dir,distance){
+  let near=distance,block=null,away,limit;
+  for(const [i,o] of s.b.entries()){
+    if(i===s.route)continue;
+    const d=add(o.p,s.p,-1),z=dot(d,dir);
+    if(z<=0||z>=near)continue;
+    const side=add(d,dir,-z),miss=len(side);
+    const safe=o.r+(i===7?4:i===3?2.8:.85);
+    if(miss>=safe)continue;
+    near=z;block=i;
+    const ref=s.detour?.id===i?s.detour.away:miss>.01?mul(side,-1):s.u;
+    away=unit(add(ref,dir,-dot(ref,dir)));
+    limit=Math.asin(Math.min(1,safe/len(d)))-Math.atan2(-dot(side,away),z);
+  }
+  s.detour=block===null?null:{id:block,away};
+  if(!s.detour)return dir;
+  const angle=clamp(limit*1.18,0,1.55);
+  return add(mul(dir,Math.cos(angle)),away,Math.sin(angle));
+}
+function inbound(s,dt){
+  const b=s.b[s.route],d=add(b.p,s.p,-1),dir=unit(d);
+  const gap=len(d)-b.r-.18;
+  const course=approachCourse(s,dir,len(d)-b.r);
+  const speed=clamp(Math.min(gap*1.12,Math.sqrt(6*Math.max(0,gap))),-.3,6.8);
+  const travel=add(b.v,course,s.arrived?0:speed);
+  s.v=approach(s.v,travel,dt*5);
+  // Flare into a low pass, with the local horizon just above the nose.
+  const k=clamp(1-gap/3.3,0,1),flare=k*k*(3-2*k);
+  if(k>0&&!s.north)s.north=Math.abs(dot(dir,s.u))<.96?s.u:s.f;
+  const axis=unit(cross(dir,s.north||s.u));
+  // Level the bow for takeoff. The camera can still see the curved surface.
+  const angle=(Math.PI/2+.05)*flare;
+  const gaze=rotate(course,axis,angle);
+  const vertical=rotate(cross(axis,dir),axis,angle);
+  s.tilt+=(flare*(Math.acos(clamp(b.r/len(d),0,1))+.05)-s.tilt)*(1-Math.exp(-dt*3.6));
+  face(s,gaze,dt,1.28,k>0?vertical:up);
+  if(Math.abs(gap)<.045&&len(add(s.v,b.v,-1))<.065&&dot(s.f,gaze)>.993)s.arrived=true;
 }
 export function engage(s){
   let best=Infinity;
@@ -90,11 +146,14 @@ export function engage(s){
     const cost=len(d)+7*(1-dot(s.f,unit(d)));
     if(cost<best){best=cost;s.leg=i}
   });
-  s.auto=true;s.age=0;s.burst=0;s.match=-1;s.boost=false;s.parked=false;
+  automatic(s,-1);
 }
 export function step(s,c,dt=STEP){
   s.t+=dt;s.b=system(s.t);
-  if(s.auto)cruise(s,dt);
+  s.wide+=((s.auto&&s.route<0?1:0)-s.wide)*(1-Math.exp(-dt*2.4));
+  if(s.route<0)s.tilt*=Math.exp(-dt*3);
+  if(s.route>=0)inbound(s,dt);
+  else if(s.auto)cruise(s,dt);
   else{
     // Assisted thrust steers the velocity towards the bow, retaining a little slip.
     const response=1-Math.exp(-dt*10);
@@ -131,7 +190,7 @@ export function step(s,c,dt=STEP){
     if(closing>cap){s.v=add(s.v,n,cap-closing);s.slow||=closing-cap>.0001}
   }
   s.jet+=((s.burst>0&&!s.slow?1:0)-s.jet)*(1-Math.exp(-12*dt));
-  const power=s.auto||s.parked||s.match>=0||s.slow?0:s.boost?1:c.z>0?.74:.47;
+  const power=s.auto?clamp(.23+len(s.v)*.12,.24,1):s.parked||s.match>=0||s.slow?0:s.boost?1:c.z>0?.74:.47;
   s.engine+=(power-s.engine)*(1-Math.exp(-9*dt));
   s.p=add(s.p,s.v,dt);
 }
@@ -140,25 +199,23 @@ export const idle=()=>({z:0,yaw:0,pitch:0,roll:0,turbo:false,fast:false,brake:fa
 // Chase camera. Smooth the frame independently of the ship's thrust and bank.
 // The hull is modelled in 3 m units, with the local +Z axis pointing aft.
 export function chase(s,dt,lens,aspect){
-  if(s.auto){
-    s.follow=null;
-    return s;
-  }
-  const a=1-Math.exp(-dt*8.5);
+  const wide=s.wide*s.wide*(3-2*s.wide);
+  const a=1-Math.exp(-dt*(8.5-wide*3));
   const prev=s.follow||s;
   const f=unit(add(mul(prev.f,1-a),s.f,a));
   const right=unit(cross(f,add(mul(prev.u,1-a),s.u,a)));
   const u=unit(cross(right,f));
   s.follow={f,u};
-  const pitch=-Math.min(.095,.105*aspect/lens);
+  const pitch=-Math.min(.095,.105*aspect/lens)-s.tilt;
   const front=rotate(f,right,pitch),top=rotate(u,right,pitch);
-  const distance=Math.max(9.7,22.8*lens,10.5*lens/aspect)*(1+.12*s.engine);
+  const distance=Math.max(9.7,22.8*lens,10.5*lens/aspect)*(1+.12*s.engine+.57*wide);
   const height=distance*Math.min(.32,.17*aspect/lens);
-  const offset=add(mul(front,-distance),top,height);
+  const lateral=wide*.135*Math.sin(s.t*.19)*distance;
+  const offset=add(add(mul(front,-distance),top,height),right,lateral);
   const cam={...s,f:front,u:top,p:add(s.p,offset,3/(KM*1000))};
   const shipUp=rotate(s.u,s.f,s.bank);
   const local=v=>[dot(v,right),dot(v,top),-dot(v,front)];
   cam.hull={matrix:[...local(cross(s.f,shipUp)),...local(shipUp),...local(mul(s.f,-1))],
-    offset:[0,-height,-distance]};
+    offset:[-lateral,-height,-distance]};
   return cam;
 }

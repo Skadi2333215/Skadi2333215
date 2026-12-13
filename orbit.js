@@ -1,31 +1,35 @@
-import {add,cross,dot,len,unit,clamp,create,chase,engage,step,metrics,STEP,KM} from "./flight.js?v=5";
-import {engine} from "./renderer.js?v=5";
+import {add,cross,dot,len,unit,clamp,create,chase,engage,navigate,pilot,step,metrics,STEP,KM} from "./flight.js?v=6";
+import {engine} from "./renderer.js?v=6";
 
 const $=id=>document.getElementById(id),canvas=$("world");
 const s=create(), keys=new Set(), touches=new Map();
 const locks=[...document.querySelectorAll(".lock")],links=[...document.querySelectorAll("nav a")];
+const routes=[...document.querySelectorAll(".route")];
 const info=["Android 8.0+ · Calendar & Tasks","Windows · Literature Search","OpenClaw · Hypothesis Generation"];
 const coarse=matchMedia("(pointer:coarse)").matches;
-const focal=()=>Math.min(.68,.78*innerHeight/innerWidth)*(1-.095*s.jet-.115*Math.max(0,(s.engine-.47)/.53));
+const focal=()=>Math.min(.68,.78*innerHeight/innerWidth)*(1-.065*s.wide-.095*s.jet-.115*Math.max(0,(s.engine-.47)/.53));
 let view=chase(s,0,focal(),innerHeight/innerWidth);
 let dragYaw=0,dragPitch=0,dragRoll=0;
 const fmt=x=>Math.round(x*KM).toLocaleString("en-US");
 let boostTouch=false,burstTap=false,brakeTap=false;
-let paused=matchMedia("(prefers-reduced-motion: reduce)").matches;
+let paused=false,departure=0;
+let gentle=matchMedia("(prefers-reduced-motion: reduce)").matches;
 let lock=-1,hover=null,timer,stickX=0,stickZ=0,braking=false,wheel=0,offline=false;
 function tip(msg,ms=4200){
   clearTimeout(timer);$("tip").textContent=msg;
   if(ms)timer=setTimeout(()=>$("tip").textContent="",ms);
 }
 function controls(){
-  $("mode").textContent=s.auto?"接管驾驶":"观光巡航";
-  $("pause").textContent=paused?"继续":"暂停";
-  $("match").textContent=s.match>=0?"结束伴飞":"匹配速度";
+  $("mode").querySelector("span").textContent=s.auto?"接管驾驶":"自动巡航";
+  const pause=$("pause"),label=paused?"继续":"暂停";
+  pause.classList.toggle("active",paused);
+  pause.setAttribute("aria-label",label);pause.title=label+"  P";
+  $("match").textContent=s.match>=0?"结束伴飞":"伴飞";
   $("aim").hidden=s.auto;
 }
 function manual(){
-  if(s.auto){s.auto=false;dirty=true;s.steer=s.lift=s.bank=0;controls()}
-  tip("");
+  if(s.auto){pilot(s);dirty=true;controls()}
+  gentle=false;tip("");
 }
 function reset(){
   releaseMouse();
@@ -36,6 +40,7 @@ function closePanels(){
   $("nav").hidden=$("guide").hidden=true;
 }
 function select(i){
+  if(s.route>=0)manual();
   closePanels();s.match=-1;lock=i;hover=null;
   if(i>=0){
     manual();
@@ -44,7 +49,15 @@ function select(i){
   }
   controls();instruments();
 }
+function fly(i){
+  reset();select(i);paused=false;
+  navigate(s,i);departure=metrics(s,s.b[i]).range;
+  controls();instruments();
+}
+routes.forEach((button,i)=>button.onclick=()=>fly(i));
+$("fly").onclick=()=>s.route>=0?select(-1):fly(lock);
 $("menu").onclick=()=>{
+  tip("");
   const show=$("nav").hidden;closePanels();$("nav").hidden=!show;
 };
 $("help").onclick=()=>{
@@ -55,8 +68,9 @@ locks.forEach((button,i)=>button.onclick=()=>select(i));
 $("unlock").onclick=()=>select(-1);
 $("match").onclick=()=>{s.parked=s.match>=0;s.match=s.match>=0?-1:lock;controls()};
 $("mode").onclick=()=>{
-  closePanels();reset();select(-1);
-  if(s.auto)manual();else engage(s);
+  const wasAuto=s.auto;
+  closePanels();reset();select(-1);paused=gentle=false;
+  if(wasAuto)manual();else engage(s);
   dirty=true;
   controls();
 };
@@ -68,13 +82,17 @@ $("full").onclick=async()=>{
     else await document.documentElement.requestFullscreen();
   }catch{tip("浏览器未开放全屏，请使用浏览器的全屏选项。")}
 };
-document.onfullscreenchange=()=>$("full").textContent=document.fullscreenElement?"退出":"全屏";
+document.onfullscreenchange=()=>{
+  const label=document.fullscreenElement?"退出全屏":"全屏";
+  $("full").title=label;$("full").setAttribute("aria-label",label);
+};
 canvas.ondblclick=()=>{if(!coarse)$("full").click()};
 $("movie").ondblclick=()=>$("full").click();
 function fallback(){
   offline=true;
   for(const id of ["world","mode","pause","help","brake","boost","hide","readout","aim","arrow","drift"])$(id).hidden=true;
   $("hud").hidden=false;$("nav").hidden=false;$("guide").hidden=true;
+  routes.forEach(b=>b.hidden=true);
   locks.forEach((b,i)=>b.onclick=()=>links[i].click());
   $("movie").src="https://raw.githubusercontent.com/Skadi2333215/Skadi2333215/main/assets/orbit"+(innerWidth<700?"-mobile":"")+".webp";
   $("movie").hidden=false;
@@ -106,11 +124,13 @@ function instruments(){
   marker($("aim"),bow.x,bow.y);
   $("drift").hidden=s.auto||drift.z<.001||Math.hypot(drift.x-bow.x,drift.y-bow.y)<9;
   if(!$("drift").hidden)marker($("drift"),drift.x,drift.y);
-  const status=paused?"PAUSED":s.slow?"BRAKING":s.parked?"HOLD":s.match>=0?"SYNC":s.auto?"CRUISE":s.burst>0?"SUPER":s.boost?"BOOST":"MANUAL";
-  $("status").textContent=status+"  ·  "+fmt(len(s.v))+" km/s";
+  const status=paused?"PAUSED":s.arrived?"IN ORBIT":s.route>=0?"AUTOPILOT":s.slow?"BRAKING":s.parked?"HOLD":s.match>=0?"SYNC":s.auto?"CRUISE":s.burst>0?"SUPER":s.boost?"BOOST":"MANUAL";
+  $("status").firstElementChild.textContent=status;
+  $("status").lastElementChild.textContent=fmt(len(s.v))+" km/s";
   let i=lock;
   if(i<0&&hover)i=hit(...hover);
-  if(i<0){
+  if(i<0&&!s.auto)i=s.b.slice(0,3).findIndex(b=>metrics(s,b).range<.48);
+  if(i<0&&!s.auto){
     const center=hit(innerWidth/2,innerHeight/2);
     if(center>=0&&metrics(s,s.b[center]).range<9)i=center;
   }
@@ -118,7 +138,8 @@ function instruments(){
   $("readout").hidden=i<0||!$("nav").hidden||!$("guide").hidden;
   if($("readout").hidden)return;
   const b=s.b[i],q=project(add(b.p,s.p,-1)),{range,closing}=metrics(s,b);
-  if(lock>=0){
+  const guiding=s.route>=0,arrived=s.arrived||(!s.auto&&range<.48);
+  if(lock>=0&&!arrived){
     const edge=Math.max(Math.abs(q.x)/(innerWidth*.42),Math.abs(q.y)/(innerHeight*.33));
     const arrow=$("arrow");
     arrow.classList.toggle("sight",edge<=1&&q.z>0);
@@ -137,11 +158,25 @@ function instruments(){
       }
     }
   }
-  $("details").hidden=lock<0;
-  $("name").textContent=locks[i].lastChild.data;
-  $("tag").textContent=(lock<0?"TARGET":"LOCKED")+"   /   0"+(i+1);
-  const eta=closing>.03&&closing>.97*len(add(b.v,s.v,-1))&&range/closing<3600;
-  $("data").textContent="RANGE  "+fmt(range)+" km"+(lock>=0||innerWidth>700?
+  $("readout").classList.toggle("arrived",arrived);
+  $("details").hidden=lock<0&&!arrived;
+  $("match").hidden=guiding||arrived;
+  $("fly").hidden=arrived;
+  $("fly").textContent=guiding?"取消导航":"自动导航";
+  $("unlock").hidden=guiding||lock<0;
+  $("progress").hidden=!guiding||arrived;
+  if(!$("progress").hidden){
+    const ratio=clamp((departure-range)/Math.max(.001,departure-.18),0,1);
+    $("progress").firstElementChild.style.transform="scaleX("+ratio+")";
+  }
+  $("info").textContent=info[i];
+  $("visit").href=links[i].href;
+  $("visit").textContent=arrived?"进入仓库 ↗":"仓库 ↗";
+  $("name").textContent=locks[i].textContent;
+  const phase=arrived?"ARRIVED":guiding?range<3.5?"APPROACH":"EN ROUTE":lock<0?"TARGET":"LOCKED";
+  $("tag").textContent=phase+"   /   0"+(i+1);
+  const eta=!guiding&&closing>.03&&closing>.97*len(add(b.v,s.v,-1))&&range/closing<3600;
+  $("data").textContent=(arrived?"ALT  ":"RANGE  ")+fmt(range)+" km"+(!arrived&&(lock>=0||innerWidth>700)?
     "\nCLOSING  "+fmt(closing)+" km/s"+(eta?"   ETA ~"+Math.ceil(range/closing)+"s":""):"");
 }
 const keyMap=["KeyW","KeyS","KeyB","KeyD","KeyA","KeyR","KeyF","KeyE","KeyQ","ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Space","ShiftLeft","ShiftRight"];
@@ -156,7 +191,10 @@ window.addEventListener("keydown",e=>{
     keys.add(e.code);return;
   }
   if(e.repeat)return;
-  if(e.code==="Escape"){reset();$("hud").hidden=false;closePanels();return}
+  if(e.code==="Escape"){
+    if(!$("hud").hidden&&$("nav").hidden&&$("guide").hidden&&lock>=0)select(-1);
+    reset();$("hud").hidden=false;closePanels();return;
+  }
   const action={KeyP:"pause",KeyH:"hide",KeyN:"menu",KeyC:"mode",Slash:"help"}[e.code];
   if(action){if(action!=="hide")$("hud").hidden=false;$(action).click()}
 });
@@ -275,7 +313,7 @@ function scene(now){
   if(document.hidden)return;
   if(!paused){
     const c=input();
-    acc+=Math.min(.25,elapsed/1000);
+    acc+=Math.min(.25,elapsed/1000)*(gentle?.18:1);
     const match=s.match;
     while(acc>=STEP){step(s,c);acc-=STEP}
     if(match!==s.match)controls();
@@ -301,6 +339,6 @@ canvas.addEventListener("webglcontextlost",fallback);
 controls();
 engine(canvas).then(fn=>{
   draw=fn;
-  tip(paused?"已暂停 · 选择继续开始探索":coarse?"滑动掌舵 · 按住喷气 · 点选星球":"W/S 俯仰　A/D 转向　Shift 加速　空格喷气　B 刹停");
+  tip(coarse?"滑动接管飞船 · 点选星球":"拖动鼠标或按 WASD 接管飞船",5200);
   requestAnimationFrame(scene);
 }).catch(err=>{console.error(err);fallback()});
