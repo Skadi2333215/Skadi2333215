@@ -13,5 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Skadi2333215/dayplan-releases"><img src="./assets/p1.svg" width="17" height="17" align="absmiddle" alt="">事历</a> <a href="https://github.com/Skadi2333215/cnki-research"><img src="./assets/p2.svg" width="17" height="17" align="absmiddle" alt="">知网文献检索</a> <a href="https://github.com/Skadi2333215/hypothesis-generator-openclaw-skill"><img src="./assets/p3.svg" width="17" height="17" align="absmiddle" alt="">研究假设生成器</a>
+  <a href="https://github.com/Skadi2333215/dayplan-releases"><picture><source media="(max-width: 700px)" srcset="./assets/project-1-mobile.webp"><img src="./assets/project-1.webp" width="32%" alt="事历"></picture></a>
+  <a href="https://github.com/Skadi2333215/cnki-research"><picture><source media="(max-width: 700px)" srcset="./assets/project-2-mobile.webp"><img src="./assets/project-2.webp" width="32%" alt="知网文献检索"></picture></a>
+  <a href="https://github.com/Skadi2333215/hypothesis-generator-openclaw-skill"><picture><source media="(max-width: 700px)" srcset="./assets/project-3-mobile.webp"><img src="./assets/project-3.webp" width="32%" alt="研究假设生成器"></picture></a>
 </p>
