@@ -11,7 +11,7 @@ const rotate=(a,n,t)=>add(add(mul(a,Math.cos(t)),cross(n,a),Math.sin(t)),n,dot(a
 const approach=(a,b,amount)=>{const v=add(b,a,-1);return add(a,v,Math.min(1,amount/(len(v)||1)))};
 // Inclined circular orbits. Child velocities include the parent's translation.
 export const projects=[0,1,2,9];
-const spacing=1.7;
+const spacing=1.7, orbitalRate=2.5/spacing;
 const orbits=[
   [[-7,1.9,32],2.88,-.0105,.07],
   [[46,-5,5],2.15,.0078,-.09],
@@ -23,7 +23,7 @@ const orbits=[
   [zero,2.598*LENS_SCALE,0,0],
   [[3.1,3.9,-5.5],.53,-.089,.22,0],
   [[21,6,-29],2.04,-.009,.18]
-].map(([p,r,w,k,parent])=>({p:parent==null?mul(p,spacing):p,r,w:parent==null?w/spacing:w,parent,axis:unit([k,1,(-p[1]-k*p[0])/(p[2]||1)])}));
+].map(([p,r,w,k,parent])=>({p:parent==null?mul(p,spacing):p,r,w:parent==null?w*orbitalRate:w,parent,axis:unit([k,1,(-p[1]-k*p[0])/(p[2]||1)])}));
 export function system(t){
   const bodies=[];
   for(const o of orbits){
@@ -154,7 +154,10 @@ export function engage(s){
   automatic(s,-1);
 }
 export function step(s,c,dt=STEP){
+  const previous=s.b;
   s.t+=dt;s.b=system(s.t);
+  // Carry the orbital acceleration into the ship's moving frame.
+  if(s.softDock&&s.route>=0)s.v=add(s.v,add(s.b[s.route].v,previous[s.route].v,-1));
   s.wide+=((s.auto&&s.route<0?1:0)-s.wide)*(1-Math.exp(-dt*2.4));
   if(s.route<0)s.tilt*=Math.exp(-dt*3);
   if(s.route>=0)inbound(s,dt);
