@@ -1,6 +1,6 @@
 // Orbital rubble uses indexed, subdivided icospheres. Each chunk has its own spin,
 // shape, inclination and radius. Luminous trails use the same depth projection.
-import {add,unit} from "./flight.js?v=6";
+import {projects,add,unit} from "./flight.js?v=7";
 
 function rock(detail){
   const t=(1+Math.sqrt(5))/2;
@@ -88,7 +88,7 @@ const basalt=`#version 300 es
   }`;
 
 const trails=shared+`
-  uniform vec4 worlds[3];
+  uniform vec4 worlds[4];
   uniform float jet;
   uniform vec2 focus;
   uniform highp int kind;
@@ -118,7 +118,7 @@ const trails=shared+`
       // A grazing chord through the upper atmosphere. Within each shower the
       // incoming velocities are parallel. Track the body in world space so
       // parallax, horizon crossings and occultation are camera-independent.
-      int host=gl_InstanceID%3;
+      int host=gl_InstanceID%4;
       vec4 planet=worlds[host];
       float cycle=14.+9.*rnd(i+1.);
       float time=clockTime+rnd(i)*cycle;
@@ -252,7 +252,7 @@ export function debris(gl){
     setup(light);
     const u=light.u;
     gl.uniform2f(u("screen"),w,h);
-    gl.uniform4fv(u("worlds[0]"),s.b.slice(0,3).flatMap(b=>[...b.p,b.r]));
+    gl.uniform4fv(u("worlds[0]"),projects.map(id=>s.b[id]).flatMap(b=>[...b.p,b.r]));
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
     gl.uniform1i(u("kind"),0);
     gl.drawArraysInstanced(gl.TRIANGLES,0,6,90);

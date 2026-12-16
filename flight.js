@@ -10,6 +10,7 @@ const zero=[0,0,0], up=[0,1,0];
 const rotate=(a,n,t)=>add(add(mul(a,Math.cos(t)),cross(n,a),Math.sin(t)),n,dot(a,n)*(1-Math.cos(t)));
 const approach=(a,b,amount)=>{const v=add(b,a,-1);return add(a,v,Math.min(1,amount/(len(v)||1)))};
 // Inclined circular orbits. Child velocities include the parent's translation.
+export const projects=[0,1,2,9];
 const orbits=[
   [[-7,1.9,32],2.88,-.0105,.07],
   [[46,-5,5],2.15,.0078,-.09],
@@ -19,7 +20,8 @@ const orbits=[
   [[-9,-4,-22],.82,-.016,.32],
   [[-38,-10,13],1.56,.0088,-.3],
   [zero,2.598*LENS_SCALE,0,0],
-  [[3.1,3.9,-5.5],.53,-.089,.22,0]
+  [[3.1,3.9,-5.5],.53,-.089,.22,0],
+  [[21,6,-29],2.04,-.009,.18]
 ].map(([p,r,w,k,parent])=>({p,r,w,parent,axis:unit([k,1,(-p[1]-k*p[0])/(p[2]||1)])}));
 export function system(t){
   const bodies=[];
@@ -43,7 +45,7 @@ export function turn(s,yaw,pitch,roll=0){
 const tour=[
   [0,[3.95,.57,2.25]], [7,[-1,2.4,15]], [1,[-4.4,1.5,2.8]],
   [3,[-10,-2,-5]], [1,[.65,1.48,2.84]], [7,[14,-2,-4]],
-  [2,[5,1,1]], [5,[-2,.6,-2]], [6,[3,1,-1]], [0,[4,.5,6]]
+  [9,[4,1,2]], [2,[5,1,1]], [5,[-2,.6,-2]], [6,[3,1,-1]], [0,[4,.5,6]]
 ];
 export function create(){
   const p=[-3,2.4,38], f=unit([-.195,.015,-1]);
@@ -181,7 +183,7 @@ export function step(s,c,dt=STEP){
   s.slow=false;
   for(const [i,b] of s.b.entries()){
     const d=add(b.p,s.p,-1),n=unit(d),relative=add(s.v,b.v,-1);
-    const floor=b.r+[.12,.14,.11,1.9,.055,.14,.09,2.5,.055][i];
+    const floor=b.r+[.12,.14,.11,1.9,.055,.14,.09,2.5,.055,.12][i];
     const gap=len(d)-floor,closing=dot(n,relative);
     // Limit only the inward component. Preserve tangential travel and fly-bys.
     const miss=len(cross(relative,d))/Math.max(1e-6,len(relative));

@@ -1,11 +1,11 @@
-import {add,cross,dot,len,unit,clamp,create,chase,engage,navigate,pilot,step,metrics,STEP,KM} from "./flight.js?v=6";
-import {engine} from "./renderer.js?v=6";
+import {projects,add,cross,dot,len,unit,clamp,create,chase,engage,navigate,pilot,step,metrics,STEP,KM} from "./flight.js?v=7";
+import {engine} from "./renderer.js?v=7";
 
 const $=id=>document.getElementById(id),canvas=$("world");
 const s=create(), keys=new Set(), touches=new Map();
 const locks=[...document.querySelectorAll(".lock")],links=[...document.querySelectorAll("nav a")];
 const routes=[...document.querySelectorAll(".route")];
-const info=["Android 8.0+ · Calendar & Tasks","Windows · Literature Search","OpenClaw · Hypothesis Generation"];
+const info=["Android 8.0+ · Calendar & Tasks","Windows · Literature Search","OpenClaw · Hypothesis Generation","Windows 11 · 临时截图 · 60 秒后自动删除"];
 const coarse=matchMedia("(pointer:coarse)").matches;
 const focal=()=>Math.min(.68,.78*innerHeight/innerWidth)*(1-.065*s.wide-.095*s.jet-.115*Math.max(0,(s.engine-.47)/.53));
 let view=chase(s,0,focal(),innerHeight/innerWidth);
@@ -51,7 +51,7 @@ function select(i){
 }
 function fly(i){
   reset();select(i);paused=false;
-  navigate(s,i);departure=metrics(s,s.b[i]).range;
+  navigate(s,projects[i]);departure=metrics(s,s.b[projects[i]]).range;
   controls();instruments();
 }
 routes.forEach((button,i)=>button.onclick=()=>fly(i));
@@ -66,7 +66,7 @@ $("help").onclick=()=>{
 document.querySelectorAll(".close").forEach(a=>a.onclick=closePanels);
 locks.forEach((button,i)=>button.onclick=()=>select(i));
 $("unlock").onclick=()=>select(-1);
-$("match").onclick=()=>{s.parked=s.match>=0;s.match=s.match>=0?-1:lock;controls()};
+$("match").onclick=()=>{s.parked=s.match>=0;s.match=s.match>=0?-1:projects[lock];controls()};
 $("mode").onclick=()=>{
   const wasAuto=s.auto;
   closePanels();reset();select(-1);paused=gentle=false;
@@ -113,7 +113,7 @@ function hit(x,y){
     const h=b.r*b.r-dot(d,d)+z*z;
     if(h>0&&z-Math.sqrt(h)<best){best=z-Math.sqrt(h);id=i}
   });
-  return id<3?id:-1;
+  return projects.indexOf(id);
 }
 function marker(el,x,y){
   el.style.left=innerWidth/2+x+"px";el.style.top=innerHeight/2+y+"px";
@@ -129,15 +129,15 @@ function instruments(){
   $("status").lastElementChild.textContent=fmt(len(s.v))+" km/s";
   let i=lock;
   if(i<0&&hover)i=hit(...hover);
-  if(i<0&&!s.auto)i=s.b.slice(0,3).findIndex(b=>metrics(s,b).range<.48);
+  if(i<0&&!s.auto)i=projects.findIndex(id=>metrics(s,s.b[id]).range<.48);
   if(i<0&&!s.auto){
     const center=hit(innerWidth/2,innerHeight/2);
-    if(center>=0&&metrics(s,s.b[center]).range<9)i=center;
+    if(center>=0&&metrics(s,s.b[projects[center]]).range<9)i=center;
   }
   $("arrow").hidden=true;
   $("readout").hidden=i<0||!$("nav").hidden||!$("guide").hidden;
   if($("readout").hidden)return;
-  const b=s.b[i],q=project(add(b.p,s.p,-1)),{range,closing}=metrics(s,b);
+  const b=s.b[projects[i]],q=project(add(b.p,s.p,-1)),{range,closing}=metrics(s,b);
   const guiding=s.route>=0,arrived=s.arrived||(!s.auto&&range<.48);
   if(lock>=0&&!arrived){
     const edge=Math.max(Math.abs(q.x)/(innerWidth*.42),Math.abs(q.y)/(innerHeight*.33));

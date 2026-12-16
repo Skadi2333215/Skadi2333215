@@ -1,13 +1,13 @@
-import {debris} from "./debris.js?v=6";
+import {debris} from "./debris.js?v=7";
 import {spacecraft} from "./ship.js?v=5";
-import {unit,mul,cross,len,add,dot,LENS_SCALE} from "./flight.js?v=6";
+import {unit,mul,cross,len,add,dot,LENS_SCALE} from "./flight.js?v=7";
 export async function engine(canvas){
 
   const gl=canvas.getContext("webgl2",{antialias:true,alpha:false,depth:true,powerPreference:"high-performance"});
   if(!gl)throw Error("WebGL 2");
   const sky=new Image();
   sky.src="./milkyway.webp";
-  const [src]=await Promise.all([fetch("./space.frag?v=4").then(r=>r.text()),sky.decode()]);
+  const [src]=await Promise.all([fetch("./space.frag?v=7").then(r=>r.text()),sky.decode()]);
 
   const program=gl.createProgram();
   function attach(type,code){
@@ -51,7 +51,7 @@ export async function engine(canvas){
     gl.useProgram(program);
     const camera=[...unit(cross(s.f,s.u)),...s.u,...mul(s.f,-1)];
     gl.uniform3fv(u("eye"),s.p);
-    gl.uniform4fv(u("bodies[0]"),[...s.b.slice(0,7),s.b[8]].flatMap(b=>[...b.p,b.r]));
+    gl.uniform4fv(u("bodies[0]"),[...s.b.slice(0,7),...s.b.slice(8)].flatMap(b=>[...b.p,b.r]));
     gl.uniformMatrix3fv(u("camera"),false,camera);
     gl.uniform1f(u("focal"),focal);
     gl.uniform1f(u("phase"),s.t/84);

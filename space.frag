@@ -9,7 +9,7 @@ uniform sampler2D sky;
 uniform vec3 eye;
 uniform float phase,aspect,focal;
 uniform mat3 camera;
-uniform vec4 bodies[8];
+uniform vec4 bodies[9];
 uniform float lensScale;
 #define planet0 bodies[0]
 #define star bodies[3]
@@ -206,7 +206,11 @@ vec3 shadePlanet(vec3 N,vec3 view,vec4 sphere,int id){
     float m=fbm(P*34.+2.6*h,6);
     vec3 base,lit=vec3(0),glint=vec3(0);
     float diffuse=sat(mu);
-    if(id==0){
+    if(id==8){
+        float bands=sin(25.*P.y+6.*h+2.*m);
+        base=mix(vec3(.19,.065,.43),vec3(.91,.72,1.),sat(.5+.31*bands+.8*h+.35*m));
+        lit=vec3(.51,.17,1.)*edge*(.08+.6*day);
+    }else if(id==0){
         vec3 q=N;
         q.xy=rot(-.392)*q.xy;
         q.yz=rot(.218)*q.yz;
@@ -320,7 +324,7 @@ void main(){
     float depth=1e8,mid=dot(-eye,rd);
     vec3 col=galaxy(rd,0.);
     int nearest=-1;
-    for(int i=0;i<8;i++){
+    for(int i=0;i<9;i++){
         vec4 b=bodies[i];
         vec2 h=hitSphere(eye,rd,b);
         if(h.x<0.)continue;
@@ -338,14 +342,15 @@ void main(){
         if(nearest==3)col=photosphere(N,rd);
         else col=shadePlanet(N,-rd,b,nearest);
     }
-    for(int i=0;i<3;i++){
+    for(int j=0;j<4;j++){
+        int i=j==3?8:j;
         vec4 b=bodies[i];
         vec2 h=hitSphere(eye,rd,b);
         if(nearest!=i&&h.x>0.&&h.x<depth&&h.y>-.18*b.w*b.w){
             vec3 norm=normalize(eye+rd*h.x-b.xyz);
             float light=max(dot(norm,normalize(-b.xyz)),dot(norm,normalize(star.xyz-b.xyz))*.7);
-            float air=exp(min(0.,h.y)*vec3(64.,90.,39.)[i]/(b.w*b.w));
-            vec3 tint=i==0?vec3(.65,.72,.88):i==1?vec3(1.,.41,.12):vec3(.065,.37,1.);
+            float air=exp(min(0.,h.y)*vec4(64.,90.,39.,52.)[j]/(b.w*b.w));
+            vec3 tint=i==0?vec3(.65,.72,.88):i==1?vec3(1.,.41,.12):i==8?vec3(.65,.28,1.):vec3(.065,.37,1.);
             col+=air*tint*(.06+1.4*sat(light+.09));
         }
     }
