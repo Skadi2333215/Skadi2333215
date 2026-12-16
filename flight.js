@@ -92,10 +92,10 @@ function face(s,gaze,dt,rate,vertical=up){
   s.bank+=(bank-s.bank)*(1-Math.exp(-dt*4));
 }
 export function pilot(s){
-  s.dwell=0;s.auto=false;s.route=-1;s.arrived=false;s.steer=s.lift=0;
+  s.softDock=false;s.dwell=0;s.auto=false;s.route=-1;s.arrived=false;s.steer=s.lift=0;
 }
 function automatic(s,id){
-  s.dwell=0;s.auto=true;s.route=id;s.arrived=false;s.match=-1;
+  s.softDock=false;s.dwell=0;s.auto=true;s.route=id;s.arrived=false;s.match=-1;
   s.age=0;s.burst=0;s.boost=false;s.parked=false;
 }
 export function navigate(s,id){
@@ -128,8 +128,10 @@ function inbound(s,dt){
   const gap=len(d)-b.r-.18;
   const course=approachCourse(s,dir,len(d)-b.r);
   const speed=clamp(Math.min(gap*1.12,Math.sqrt(7*Math.max(0,gap))),-.3,10.5);
-  const travel=add(b.v,course,s.arrived?0:speed);
-  s.v=approach(s.v,travel,dt*5);
+  const closing=s.softDock?clamp(gap*.85,-.1,.5):speed;
+  const travel=add(b.v,course,s.arrived?0:closing);
+  if(s.softDock)s.v=add(s.v,add(travel,s.v,-1),1-Math.exp(-2.5*dt));
+  else s.v=approach(s.v,travel,dt*5);
   // Flare into a low pass, with the local horizon just above the nose.
   const k=clamp(1-gap/3.3,0,1),flare=k*k*(3-2*k);
   if(k>0&&!s.north)s.north=Math.abs(dot(dir,s.u))<.96?s.u:s.f;
@@ -171,23 +173,18 @@ export function step(s,c,dt=STEP){
     else if(turbo||c.fast||c.z>0||Math.abs(c.yaw)+Math.abs(c.pitch)>.01)s.parked=false;
     s.boost=(turbo||c.fast)&&!s.parked&&s.match<0;
     const speed=turbo?10.8:s.boost?5.6:c.z>0?2.15:1.04;
-    // On release, bleed off relative speed while keeping the engines running.
+    // Count uninterrupted proximity without changing the manual flight path.
     const quiet=!c.busy&&!c.brake&&!s.boost&&!c.z&&!s.parked&&s.match<0&&
       Math.abs(c.yaw)+Math.abs(c.pitch)+Math.abs(c.roll)<.01;
-    // Leave the planet's moving frame along the bow, not along its orbital velocity.
-    if(s.dwell>0&&(s.boost||c.z>0))s.v=mul(s.f,len(s.v));
-    const dock=quiet&&len(s.v)<=1.35?projects.find(i=>{
-      const {range,closing}=metrics(s,s.b[i]);
-      return range<1.25&&(closing>-.55||s.dwell>0);
-    }):undefined;
-    s.dwell=dock===undefined?0:(s.dwell||0)+dt;
+    const dock=quiet?projects.find(i=>metrics(s,s.b[i]).range<1.25):undefined;
+    if(dock!==s.nearby)s.dwell=0;
+    s.nearby=dock;
+    s.dwell=dock===undefined?0:s.dwell+dt;
     const target=s.match>=0?s.b[s.match].v:s.parked?zero:mul(s.f,speed);
     const power=turbo?16:s.parked?9:s.match>=0?3.8:len(s.v)>5.6?10:s.boost?3.6:2.7;
-    if(dock!==undefined){
-      const b=s.b[dock],dir=unit(add(b.p,s.p,-1));
-      const drift=clamp((metrics(s,b).range-.18)*.6,-.08,.22);
-      s.v=approach(s.v,add(b.v,dir,drift),dt*1.65);
-      if(s.dwell>=1.5)navigate(s,dock);
+    if(s.dwell>=1.5-1e-9){
+      navigate(s,dock);
+      s.softDock=true;
     }else if(s.parked||s.match>=0)s.v=approach(s.v,target,dt*power);
     else{
       const v=approach([len(s.v),0,0],[speed,0,0],power*dt)[0];
@@ -208,7 +205,7 @@ export function step(s,c,dt=STEP){
     if(closing>cap){s.v=add(s.v,n,cap-closing);s.slow||=closing-cap>.0001}
   }
   s.jet+=((s.burst>0&&!s.slow?1:0)-s.jet)*(1-Math.exp(-12*dt));
-  const power=s.auto?clamp(.23+len(s.v)*.12,.24,1):s.parked||s.match>=0||s.slow?0:s.boost?1:c.z>0?.74:.47;
+  const power=s.auto?clamp(.23+len(s.v)*.12,.24,1):s.parked||s.match>=0?0:s.slow?.34:s.boost?1:c.z>0?.74:.47;
   s.engine+=(power-s.engine)*(1-Math.exp(-9*dt));
   s.p=add(s.p,s.v,dt);
 }
