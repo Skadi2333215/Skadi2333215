@@ -50,7 +50,7 @@ const tour=[
 ];
 export function create(){
   const p=add(system(0)[0].p,[4,.5,6]), f=unit([-.195,.015,-1]);
-  return {p,f,u:unit(cross(cross(f,up),f)),v:mul(f,.24),t:0,b:system(0),auto:true,wide:1,tilt:0,route:-1,arrived:false,
+  return {p,f,u:unit(cross(cross(f,up),f)),v:mul(f,1.55),t:0,b:system(0),auto:true,wide:1,tilt:0,route:-1,arrived:false,
     burst:0,jet:0,bank:0,engine:.5,parked:false,steer:0,lift:0,
     leg:0,age:0,match:-1,slow:false,boost:false};
 }
@@ -68,14 +68,14 @@ function cruise(s,dt){
       dir=unit(add(dir,away,-1.3*(safe-miss)/Math.max(.2,ahead)));
     }
   }
-  const speed=Math.min(s.leg===0?.31:4.2,Math.sqrt(1.9*dist),.07+dist*.52);
+  const speed=Math.min(4.2,Math.sqrt(1.9*dist),.07+dist*.52);
   s.v=approach(s.v,add(b.v,dir,speed),dt*1.25);
   // Frame the first ring and the lens together, then follow the arriving world.
   const weight=s.leg===0?.94:0;
   const gaze=unit(add(unit(delta),unit(mul(s.p,-1)),weight));
   face(s,gaze,dt,.44);
   s.age+=dt;
-  if((dist<.36&&s.age>4)||s.age>Math.max(60,len(target)/2+40)){
+  if((dist<.36&&(s.leg===0||s.age>4))||s.age>Math.max(60,len(target)/2+40)){
     s.leg=(s.leg+1)%tour.length;
     s.age=0;
   }
@@ -171,25 +171,28 @@ export function step(s,c,dt=STEP){
     else if(turbo||c.fast||c.z>0||Math.abs(c.yaw)+Math.abs(c.pitch)>.01)s.parked=false;
     s.boost=(turbo||c.fast)&&!s.parked&&s.match<0;
     const speed=turbo?10.8:s.boost?5.6:c.z>0?2.15:1.04;
+    // On release, bleed off relative speed while keeping the engines running.
+    const quiet=!c.busy&&!c.brake&&!s.boost&&!c.z&&!s.parked&&s.match<0&&
+      Math.abs(c.yaw)+Math.abs(c.pitch)+Math.abs(c.roll)<.01;
+    const dock=quiet&&len(s.v)<=1.35?projects.find(i=>{
+      const {range,closing}=metrics(s,s.b[i]);
+      return range<1.25&&(closing>-.55||s.dwell>0);
+    }):undefined;
+    s.dwell=dock===undefined?0:(s.dwell||0)+dt;
     const target=s.match>=0?s.b[s.match].v:s.parked?zero:mul(s.f,speed);
     const power=turbo?16:s.parked?9:s.match>=0?3.8:len(s.v)>5.6?10:s.boost?3.6:2.7;
-    if(s.parked||s.match>=0)s.v=approach(s.v,target,dt*power);
+    if(dock!==undefined){
+      const b=s.b[dock],dir=unit(add(b.p,s.p,-1));
+      const drift=clamp((metrics(s,b).range-.18)*.6,-.08,.22);
+      s.v=approach(s.v,add(b.v,dir,drift),dt*1.65);
+      if(s.dwell>=1.5)navigate(s,dock);
+    }else if(s.parked||s.match>=0)s.v=approach(s.v,target,dt*power);
     else{
       const v=approach([len(s.v),0,0],[speed,0,0],power*dt)[0];
       const dir=add(s.v,s.f,Math.max(.06,len(s.v))*(Math.exp(5.5*dt)-1));
       // With an opposite heading, brake before reversing direction.
       s.v=dot(s.v,s.f)<-.45*len(s.v)?approach(s.v,zero,dt*3.2):mul(unit(dir),v);
     }
-  }
-  // Capture only after the pilot releases the controls near a project.
-  if(!s.auto){
-    const quiet=!c.brake&&!c.fast&&!c.turbo&&!c.z&&!c.busy&&Math.abs(c.yaw)+Math.abs(c.pitch)+Math.abs(c.roll)<.01;
-    const id=quiet&&s.match<0?projects.find(i=>{
-      const b=s.b[i];
-      return metrics(s,b).range<1.25&&(len(s.v)<.6||len(add(s.v,b.v,-1))<.44);
-    }):undefined;
-    s.dwell=id===undefined?0:(s.dwell||0)+dt;
-    if(s.dwell>=1.5)navigate(s,id);
   }
   s.slow=false;
   for(const [i,b] of s.b.entries()){

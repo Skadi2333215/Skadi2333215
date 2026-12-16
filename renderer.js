@@ -1,13 +1,13 @@
-import {debris} from "./debris.js?v=8";
+import {debris} from "./debris.js?v=9";
 import {spacecraft} from "./ship.js?v=5";
-import {unit,mul,cross,len,add,dot,LENS_SCALE} from "./flight.js?v=8";
+import {unit,mul,cross,len,add,dot,LENS_SCALE} from "./flight.js?v=9";
 export async function engine(canvas){
 
   const gl=canvas.getContext("webgl2",{antialias:true,alpha:false,depth:true,powerPreference:"high-performance"});
   if(!gl)throw Error("WebGL 2");
   const sky=new Image();
   sky.src="./milkyway.webp";
-  const [src]=await Promise.all([fetch("./space.frag?v=8").then(r=>r.text()),sky.decode()]);
+  const [src]=await Promise.all([fetch("./space.frag?v=9").then(r=>r.text()),sky.decode()]);
 
   const program=gl.createProgram();
   function attach(type,code){

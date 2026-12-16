@@ -361,14 +361,17 @@ void main(){
     }
     vec3 light=star.xyz-eye;
     float along=dot(light,rd);
-    if(along>0.&&along<depth){
-        vec3 perp=rd*along-light;
+    // Fade the extended corona through the side view instead of clipping a hemisphere.
+    float visibility=smoothstep(-.45,.65,along/length(light));
+    if(nearest!=3)visibility*=smoothstep(-star.w,star.w,depth-along);
+    if(visibility>0.&&nearest!=3){
+        vec3 perp=rd*max(0.,along)-light;
         float d=max(0.,length(perp)/star.w-1.);
         vec3 a=normalize(perp+.00001);
         float flare=fbm(a*12.+phase*.9,5);
         float haze=exp(-d*4.)*(.55+.43*flare)+.11*exp(-d*.91);
         float spike=pow(abs(a.x),290.)+pow(abs(a.y),290.);
-        col+=vec3(.16,.45,1.15)*(haze+exp(-d*1.33)*(.27*spike+.3*flare*flare));
+        col+=visibility*vec3(.16,.45,1.15)*(haze+exp(-d*1.33)*(.27*spike+.3*flare*flare));
     }
     float impact=length(cross(eye,rd))/lensScale;
     bool farRing=dot(planet0.xyz,rd)>0.;
