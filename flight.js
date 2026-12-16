@@ -174,6 +174,8 @@ export function step(s,c,dt=STEP){
     // On release, bleed off relative speed while keeping the engines running.
     const quiet=!c.busy&&!c.brake&&!s.boost&&!c.z&&!s.parked&&s.match<0&&
       Math.abs(c.yaw)+Math.abs(c.pitch)+Math.abs(c.roll)<.01;
+    // Leave the planet's moving frame along the bow, not along its orbital velocity.
+    if(s.dwell>0&&(s.boost||c.z>0))s.v=mul(s.f,len(s.v));
     const dock=quiet&&len(s.v)<=1.35?projects.find(i=>{
       const {range,closing}=metrics(s,s.b[i]);
       return range<1.25&&(closing>-.55||s.dwell>0);
