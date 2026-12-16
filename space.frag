@@ -79,13 +79,13 @@ vec4 disk(vec3 p,float order){
 }
 // Integrate the Schwarzschild null-geodesic equation in inverse radius u=1/r.
 // Each ray stays in the plane spanned by the observer and its initial tangent.
-vec3 blackHole(vec3 ray,vec3 bg){
+vec3 blackHole(vec3 ray,vec3 bg,float depth){
     vec3 radial=normalize(eye);
     float u=lensScale/length(eye);
     float z=dot(ray,radial);
     vec3 side=ray-z*radial;
     float si=length(side);
-    if(si<.00001)return vec3(0);
+    if(si<.00001)return z>0.?bg:vec3(0);
     vec3 tangent=side/si;
     float du=-z*u/si*sqrt(1.-u);
     float impact=si/(u*sqrt(1.-u));
@@ -104,6 +104,7 @@ vec3 blackHole(vec3 ray,vec3 bg){
             float v=mix(u,un,(next-angle)/h);
             if(v>.0625){
                 vec3 pt=(cos(next)*radial+sin(next)*tangent)/v;
+                if(length(pt*lensScale-eye)>depth)return acc+alpha*bg;
                 vec4 d=disk(pt,order);
                 acc+=alpha*d.rgb;
                 alpha*=1.-d.a;
@@ -111,12 +112,13 @@ vec3 blackHole(vec3 ray,vec3 bg){
             order++;
             next+=PI;
         }
+        if(un<=0.&&depth<dot(-eye,ray))return acc+alpha*bg;
         if(un<=0.){
             angle+=h*u/(u-un);
             vec3 dir=normalize(cos(angle)*radial+sin(angle)*tangent);
             float blur=clamp(-log2(max(.001,impact-2.59))+.5,0.,3.);
             // Layer foreground stars with the lensed background.
-            float farWeight=.025+.64*(1.-smoothstep(2.8,5.9,impact));
+            float farWeight=(.025+.64*(1.-smoothstep(2.8,5.9,impact)))*(1.-smoothstep(0.,.3,z));
             acc+=alpha*(galaxy(dir,blur)*farWeight+bg*(1.-farWeight));
             break;
         }
@@ -125,6 +127,9 @@ vec3 blackHole(vec3 ray,vec3 bg){
         u=un;
         angle+=h;
     }
+    if(depth<dot(-eye,ray))return acc+alpha*bg;
+    float lens=1.-smoothstep(0.,.3,z);
+    vec3 diskColor=acc;
     float rim=abs(impact-2.59808);
     acc+=vec3(1.,.67,.40)*exp(-rim*87.)*.72;
     float sun=pow(max(0.,tangent.x),18.)*exp(-abs(impact-3.2)*2.6);
@@ -132,7 +137,7 @@ vec3 blackHole(vec3 ray,vec3 bg){
     float sampleY=abs(dot(tangent,diskN));
     float halo=exp(-abs(impact-3.05)*1.42)*exp(-sampleY*12.);
     acc+=halo*vec3(1.,.62,.35)*(1.5+tangent.x)*smoothstep(2.5,2.85,impact);
-    return acc;
+    return mix(diskColor,acc,lens);
 }
 vec2 hitSphere(vec3 ro,vec3 rd,vec4 sphere){
     vec3 d=sphere.xyz-ro;
@@ -368,9 +373,11 @@ void main(){
     float impact=length(cross(eye,rd))/lensScale;
     bool farRing=dot(planet0.xyz,rd)>0.;
     if(farRing)col=rings(col,rd,depth);
-    if(mid>0.&&depth>mid&&impact<16.){
-        col=mix(col,blackHole(rd,col),1.-smoothstep(12.,16.,impact));
-        col+=vec3(.095,.032,.009)*exp(-abs(impact-3.1)*1.38);
+    // From inside the disk, even rays pointing away from the origin can hit gas.
+    float closest=mid>0.?impact:length(eye)/lensScale;
+    if(closest<16.&&depth>max(0.,mid-13.5*lensScale)){
+        col=mix(col,blackHole(rd,col,depth),1.-smoothstep(12.,16.,closest));
+        if(depth>mid)col+=smoothstep(0.,1.,mid)*vec3(.095,.032,.009)*exp(-abs(impact-3.1)*1.38);
     }
     if(!farRing)col=rings(col,rd,depth);
     // Match the debris pass projection so foreground worlds hide distant fragments.

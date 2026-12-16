@@ -11,6 +11,7 @@ const rotate=(a,n,t)=>add(add(mul(a,Math.cos(t)),cross(n,a),Math.sin(t)),n,dot(a
 const approach=(a,b,amount)=>{const v=add(b,a,-1);return add(a,v,Math.min(1,amount/(len(v)||1)))};
 // Inclined circular orbits. Child velocities include the parent's translation.
 export const projects=[0,1,2,9];
+const spacing=1.7;
 const orbits=[
   [[-7,1.9,32],2.88,-.0105,.07],
   [[46,-5,5],2.15,.0078,-.09],
@@ -22,7 +23,7 @@ const orbits=[
   [zero,2.598*LENS_SCALE,0,0],
   [[3.1,3.9,-5.5],.53,-.089,.22,0],
   [[21,6,-29],2.04,-.009,.18]
-].map(([p,r,w,k,parent])=>({p,r,w,parent,axis:unit([k,1,(-p[1]-k*p[0])/(p[2]||1)])}));
+].map(([p,r,w,k,parent])=>({p:parent==null?mul(p,spacing):p,r,w:parent==null?w/spacing:w,parent,axis:unit([k,1,(-p[1]-k*p[0])/(p[2]||1)])}));
 export function system(t){
   const bodies=[];
   for(const o of orbits){
@@ -48,7 +49,7 @@ const tour=[
   [9,[4,1,2]], [2,[5,1,1]], [5,[-2,.6,-2]], [6,[3,1,-1]], [0,[4,.5,6]]
 ];
 export function create(){
-  const p=[-3,2.4,38], f=unit([-.195,.015,-1]);
+  const p=add(system(0)[0].p,[4,.5,6]), f=unit([-.195,.015,-1]);
   return {p,f,u:unit(cross(cross(f,up),f)),v:mul(f,.24),t:0,b:system(0),auto:true,wide:1,tilt:0,route:-1,arrived:false,
     burst:0,jet:0,bank:0,engine:.5,parked:false,steer:0,lift:0,
     leg:0,age:0,match:-1,slow:false,boost:false};
@@ -67,7 +68,7 @@ function cruise(s,dt){
       dir=unit(add(dir,away,-1.3*(safe-miss)/Math.max(.2,ahead)));
     }
   }
-  const speed=Math.min(s.leg===0?.31:2.85,Math.sqrt(1.9*dist),.07+dist*.52);
+  const speed=Math.min(s.leg===0?.31:4.2,Math.sqrt(1.9*dist),.07+dist*.52);
   s.v=approach(s.v,add(b.v,dir,speed),dt*1.25);
   // Frame the first ring and the lens together, then follow the arriving world.
   const weight=s.leg===0?.94:0;
@@ -91,10 +92,10 @@ function face(s,gaze,dt,rate,vertical=up){
   s.bank+=(bank-s.bank)*(1-Math.exp(-dt*4));
 }
 export function pilot(s){
-  s.auto=false;s.route=-1;s.arrived=false;s.steer=s.lift=0;
+  s.dwell=0;s.auto=false;s.route=-1;s.arrived=false;s.steer=s.lift=0;
 }
 function automatic(s,id){
-  s.auto=true;s.route=id;s.arrived=false;s.match=-1;
+  s.dwell=0;s.auto=true;s.route=id;s.arrived=false;s.match=-1;
   s.age=0;s.burst=0;s.boost=false;s.parked=false;
 }
 export function navigate(s,id){
@@ -126,7 +127,7 @@ function inbound(s,dt){
   const b=s.b[s.route],d=add(b.p,s.p,-1),dir=unit(d);
   const gap=len(d)-b.r-.18;
   const course=approachCourse(s,dir,len(d)-b.r);
-  const speed=clamp(Math.min(gap*1.12,Math.sqrt(6*Math.max(0,gap))),-.3,6.8);
+  const speed=clamp(Math.min(gap*1.12,Math.sqrt(7*Math.max(0,gap))),-.3,10.5);
   const travel=add(b.v,course,s.arrived?0:speed);
   s.v=approach(s.v,travel,dt*5);
   // Flare into a low pass, with the local horizon just above the nose.
@@ -179,6 +180,16 @@ export function step(s,c,dt=STEP){
       // With an opposite heading, brake before reversing direction.
       s.v=dot(s.v,s.f)<-.45*len(s.v)?approach(s.v,zero,dt*3.2):mul(unit(dir),v);
     }
+  }
+  // Capture only after the pilot releases the controls near a project.
+  if(!s.auto){
+    const quiet=!c.brake&&!c.fast&&!c.turbo&&!c.z&&!c.busy&&Math.abs(c.yaw)+Math.abs(c.pitch)+Math.abs(c.roll)<.01;
+    const id=quiet&&s.match<0?projects.find(i=>{
+      const b=s.b[i];
+      return metrics(s,b).range<1.25&&(len(s.v)<.6||len(add(s.v,b.v,-1))<.44);
+    }):undefined;
+    s.dwell=id===undefined?0:(s.dwell||0)+dt;
+    if(s.dwell>=1.5)navigate(s,id);
   }
   s.slow=false;
   for(const [i,b] of s.b.entries()){

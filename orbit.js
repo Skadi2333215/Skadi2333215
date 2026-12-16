@@ -1,5 +1,5 @@
-import {projects,add,cross,dot,len,unit,clamp,create,chase,engage,navigate,pilot,step,metrics,STEP,KM} from "./flight.js?v=7";
-import {engine} from "./renderer.js?v=7";
+import {projects,add,cross,dot,len,unit,clamp,create,chase,engage,navigate,pilot,step,metrics,STEP,KM} from "./flight.js?v=8";
+import {engine} from "./renderer.js?v=8";
 
 const $=id=>document.getElementById(id),canvas=$("world");
 const s=create(), keys=new Set(), touches=new Map();
@@ -293,7 +293,7 @@ canvas.onpointerleave=()=>hover=null;
 canvas.onwheel=e=>{e.preventDefault();manual();wheel=clamp(wheel-e.deltaY*.003,-1,1)};
 function input(){
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
-  return {z:wheel>.08?1:0,
+  return {busy:touches.size>0||keys.size>0||!$("nav").hidden||!$("guide").hidden,z:wheel>.08?1:0,
     yaw:axis("ArrowRight","ArrowLeft")+axis("KeyD","KeyA")+stickX+edgeYaw+clamp(dragYaw*10,-1.5,1.5),
     pitch:axis("KeyW","KeyS")+axis("ArrowUp","ArrowDown")+axis("KeyR","KeyF")+stickZ+edgePitch+clamp(dragPitch*10,-1.5,1.5),
     roll:axis("KeyE","KeyQ")+dragRoll*10,
@@ -314,9 +314,10 @@ function scene(now){
   if(!paused){
     const c=input();
     acc+=Math.min(.25,elapsed/1000)*(gentle?.18:1);
-    const match=s.match;
+    const match=s.match,route=s.route;
     while(acc>=STEP){step(s,c);acc-=STEP}
-    if(match!==s.match)controls();
+    if(route!==s.route){lock=projects.indexOf(s.route);hover=null;controls()}
+    else if(match!==s.match)controls();
     if(elapsed>0)brakeTap=burstTap=false;
     wheel*=Math.exp(-elapsed/240);
     const ease=Math.exp(-elapsed/100);
