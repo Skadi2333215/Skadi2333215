@@ -1,18 +1,1 @@
-<p align="center">
-  <a href="https://skadi2333215.github.io/Skadi2333215/" title="进入交互星系，自动巡航或驾驶飞船探索">
-  <picture>
-    <source media="(max-width: 700px)" srcset="./assets/orbit-mobile.webp">
-    <img src="./assets/orbit.webp" width="100%" alt="点击进入 Skadi 的交互星系。飞船从黑洞旁出发，依次掠过代表事历、Fadely、知网文献检索和研究假设生成器的四颗行星。">
-  </picture>
-  <br>
-  <picture>
-    <source media="(max-width: 700px)" srcset="./assets/launch-mobile.svg">
-    <img src="./assets/launch.svg" width="100%" alt="进入交互星系，驾驶飞船探索项目行星">
-  </picture>
-  </a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/Skadi2333215/dayplan-releases"><img src="./assets/p1.svg" width="17" height="17" align="absmiddle" alt="">事历</a> <a href="https://github.com/Skadi2333215/cnki-research"><img src="./assets/p2.svg" width="17" height="17" align="absmiddle" alt="">知网文献检索</a><br>
-  <a href="https://github.com/Skadi2333215/hypothesis-generator-openclaw-skill"><img src="./assets/p3.svg" width="17" height="17" align="absmiddle" alt="">研究假设生成器</a> <a href="https://github.com/Skadi2333215/Fadely" title="Windows 11 临时截图，60 秒后自动删除"><img src="./assets/p4.svg" width="17" height="17" align="absmiddle" alt="">Fadely</a>
-</p>
+<p><a href="https://skadi2333215.github.io/Skadi2333215/"><picture><source media="(max-width: 700px)" srcset="./assets/orbit-mobile.webp"><img src="./assets/orbit.webp" align="middle" width="100%" alt="进入交互星系，飞越事历、Fadely、知网文献检索和研究假设生成器"></picture><picture><source media="(max-width: 700px)" srcset="./assets/skadi-mobile.svg"><img src="./assets/skadi.svg" align="middle" width="100%" alt="Hi, I’m Skadi. 社会学 × 计算机科学 · Python、Rust、Go、JavaScript · 进入交互星系"></picture></a><a href="https://github.com/Skadi2333215/dayplan-releases"><picture><source media="(max-width: 700px)" srcset="./assets/small1.svg"><img src="./assets/world1.svg" align="middle" width="50%" alt="事历 · Android 日程与待办"></picture></a><a href="https://github.com/Skadi2333215/cnki-research"><picture><source media="(max-width: 700px)" srcset="./assets/small2.svg"><img src="./assets/world2.svg" align="middle" width="50%" alt="知网文献检索 · 文献筛选与导出"></picture></a><a href="https://github.com/Skadi2333215/Fadely"><picture><source media="(max-width: 700px)" srcset="./assets/small3.svg"><img src="./assets/world3.svg" align="middle" width="50%" alt="Fadely · Windows 临时截图"></picture></a><a href="https://github.com/Skadi2333215/hypothesis-generator-openclaw-skill"><picture><source media="(max-width: 700px)" srcset="./assets/small4.svg"><img src="./assets/world4.svg" align="middle" width="50%" alt="研究假设生成器 · OpenClaw 研究助手"></picture></a><picture><source media="(max-width: 700px)" srcset="./assets/signal-mobile.svg"><img src="./assets/signal.svg" align="middle" width="100%" alt="截至 2026-12-27，近一年贡献 332 次，星标统计公开非 fork 仓库。"></picture></p>
