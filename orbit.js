@@ -5,7 +5,53 @@ const $=id=>document.getElementById(id),canvas=$("world");
 const s=create(), keys=new Set(), touches=new Map();
 const locks=[...document.querySelectorAll(".lock")],links=[...document.querySelectorAll("nav a")];
 const routes=[...document.querySelectorAll(".route")];
-const info=["Android 8.0+ · Calendar & Tasks","Windows · Literature Search","OpenClaw · Hypothesis Generation","Windows 11 · 临时截图 · 60 秒后自动删除"];
+let english=!navigator.language.toLowerCase().startsWith("zh");
+try{
+  const saved=localStorage.getItem("skadi.language");
+  if(saved)english=saved==="en";
+}catch{}
+const tr=(zh,en)=>english?en:zh;
+const names=locks.map(b=>b.querySelector("strong"));
+const descriptions=locks.map(b=>b.querySelector(".summary"));
+const translated=[...document.querySelectorAll("[data-en]")].map(el=>[el,el.textContent]);
+function label(el,text,shortcut=""){
+  el.setAttribute("aria-label",text);
+  el.title=text+shortcut;
+}
+function language(){
+  document.documentElement.lang=tr("zh-CN","en");
+  document.title=tr("Skadi · 深空探索","Skadi · Deep Space");
+  $("language").textContent=tr("EN","中");
+  $("language").lang=tr("en","zh-CN");
+  label($("language"),tr("English","切换至中文"));
+  for(const [el,zh] of translated)el.textContent=tr(zh,el.dataset.en);
+  label($("help"),tr("驾驶说明","Flight manual"),"  /");
+  label($("hide"),tr("隐藏仪表","Hide controls"),"  H");
+  label($("unlock"),tr("取消锁定","Unlock target"));
+  label($("home"),tr("返回 Skadi 的 GitHub 主页","Skadi on GitHub"));
+  canvas.setAttribute("aria-label",tr("深空星系。拖动转向，按 / 查看驾驶说明。","Drag to steer. Press / for flight controls."));
+  $("movie").alt=tr("深空巡航动画","Deep space animation");
+  $("nav").setAttribute("aria-label",tr("项目导航","Projects"));
+  document.querySelectorAll(".close").forEach(b=>label(b,tr("关闭","Close")));
+  locks.forEach((button,i)=>{
+    const name=names[i].textContent;
+    label(button,offline?tr("打开","Open ")+name:tr("锁定","Lock onto ")+name);
+    button.setAttribute("aria-describedby",descriptions[i].id);
+    routes[i].textContent=tr("自动导航","Fly");
+    label(routes[i],tr("自动导航至","Fly to ")+name);
+    links[i].textContent=tr("仓库 ↗","Repo ↗");
+    label(links[i],tr("打开"+name+"仓库","Open "+name+" repository"));
+  });
+  document.onfullscreenchange();
+  controls();
+  if(!offline)instruments();
+}
+$("language").onclick=()=>{
+  english=!english;
+  try{localStorage.setItem("skadi.language",tr("zh","en"))}catch{}
+  language();
+  tip(paused?tr("模拟已暂停","Paused"):"",0);
+};
 const coarse=matchMedia("(pointer:coarse)").matches;
 const focal=()=>Math.min(.68,.78*innerHeight/innerWidth)*(1-.065*s.wide-.095*s.jet-.115*Math.max(0,(s.engine-.47)/.53));
 let view=chase(s,0,focal(),innerHeight/innerWidth);
@@ -20,11 +66,11 @@ function tip(msg,ms=4200){
   if(ms)timer=setTimeout(()=>$("tip").textContent="",ms);
 }
 function controls(){
-  $("mode").querySelector("span").textContent=s.auto?"接管驾驶":"自动巡航";
-  const pause=$("pause"),label=paused?"继续":"暂停";
+  $("mode").querySelector("span").textContent=s.auto?tr("接管驾驶","Pilot"):tr("自动巡航","Cruise");
+  const pause=$("pause"),label=paused?tr("继续","Resume"):tr("暂停","Pause");
   pause.classList.toggle("active",paused);
   pause.setAttribute("aria-label",label);pause.title=label+"  P";
-  $("match").textContent=s.match>=0?"结束伴飞":"伴飞";
+  $("match").textContent=s.match>=0?tr("结束伴飞","Unsync"):tr("伴飞","Sync");
   $("aim").hidden=s.auto;
 }
 function manual(){
@@ -37,7 +83,13 @@ function reset(){
   $("stick").hidden=true;hover=null;
 }
 function closePanels(){
-  $("nav").hidden=$("guide").hidden=true;
+  for(const id of ["menu","help"]){
+    const opener=$(id),panel=$(opener.getAttribute("aria-controls"));
+    const restore=panel.contains(document.activeElement);
+    panel.hidden=true;
+    opener.setAttribute("aria-expanded","false");
+    if(restore)opener.focus({preventScroll:true});
+  }
 }
 function select(i){
   if(s.route>=0)manual();
@@ -45,7 +97,7 @@ function select(i){
   if(i>=0){
     manual();
     $("visit").href=links[i].href;
-    $("info").textContent=info[i];tip("");
+    $("info").textContent=descriptions[i].textContent;tip("");
   }
   controls();instruments();
 }
@@ -55,14 +107,25 @@ function fly(i){
   controls();instruments();
 }
 routes.forEach((button,i)=>button.onclick=()=>fly(i));
-$("fly").onclick=()=>s.route>=0?select(-1):fly(lock);
-$("menu").onclick=()=>{
-  tip("");
-  const show=$("nav").hidden;closePanels();$("nav").hidden=!show;
+$("fly").onclick=()=>{
+  if(s.route<0)return fly(lock);
+  manual();
+  instruments();
 };
-$("help").onclick=()=>{
-  const show=$("guide").hidden;closePanels();$("guide").hidden=!show;
-};
+for(const id of ["menu","help"]){
+  const opener=$(id),panel=$(opener.getAttribute("aria-controls"));
+  opener.onclick=()=>{
+    const show=panel.hidden;
+    tip("");closePanels();
+    if(show){
+      panel.hidden=false;
+      opener.setAttribute("aria-expanded","true");
+      panel.scrollTop=0;
+      panel.querySelector(".close").focus({preventScroll:true});
+    }
+    if(!offline)instruments();
+  };
+}
 document.querySelectorAll(".close").forEach(a=>a.onclick=closePanels);
 locks.forEach((button,i)=>button.onclick=()=>select(i));
 $("unlock").onclick=()=>select(-1);
@@ -74,16 +137,16 @@ $("mode").onclick=()=>{
   dirty=true;
   controls();
 };
-$("pause").onclick=()=>{reset();paused=!paused;controls();tip(paused?"模拟已暂停":"",0)};
+$("pause").onclick=()=>{reset();paused=!paused;controls();tip(paused?tr("模拟已暂停","Paused"):"",0)};
 $("hide").onclick=()=>{closePanels();$("hud").hidden=!$("hud").hidden};
 $("full").onclick=async()=>{
   try{
     if(document.fullscreenElement)await document.exitFullscreen();
     else await document.documentElement.requestFullscreen();
-  }catch{tip("浏览器未开放全屏，请使用浏览器的全屏选项。")}
+  }catch{tip(tr("浏览器未开放全屏，请使用浏览器的全屏选项。","Use your browser’s fullscreen option."))}
 };
 document.onfullscreenchange=()=>{
-  const label=document.fullscreenElement?"退出全屏":"全屏";
+  const label=document.fullscreenElement?tr("退出全屏","Exit fullscreen"):tr("全屏","Fullscreen");
   $("full").title=label;$("full").setAttribute("aria-label",label);
 };
 canvas.ondblclick=()=>{if(!coarse)$("full").click()};
@@ -96,7 +159,9 @@ function fallback(){
   locks.forEach((b,i)=>b.onclick=()=>links[i].click());
   $("movie").src="https://raw.githubusercontent.com/Skadi2333215/Skadi2333215/main/assets/orbit"+(innerWidth<700?"-mobile":"")+".webp";
   $("movie").hidden=false;
-  tip("实时画面不可用，已切换为动画。");
+  $("menu").setAttribute("aria-expanded","true");
+  language();
+  tip(tr("实时画面不可用，已切换为动画。","Live view unavailable. Showing animation."));
 }
 function project(v){
   const z=dot(v,view.f),x=dot(v,cross(view.f,view.u)),y=-dot(v,view.u);
@@ -162,17 +227,17 @@ function instruments(){
   $("details").hidden=lock<0&&!arrived;
   $("match").hidden=guiding||arrived;
   $("fly").hidden=arrived;
-  $("fly").textContent=guiding?"取消导航":"自动导航";
+  $("fly").textContent=guiding?tr("取消导航","Cancel"):tr("自动导航","Fly");
   $("unlock").hidden=guiding||lock<0;
   $("progress").hidden=!guiding||arrived;
   if(!$("progress").hidden){
     const ratio=clamp((departure-range)/Math.max(.001,departure-.18),0,1);
     $("progress").firstElementChild.style.transform="scaleX("+ratio+")";
   }
-  $("info").textContent=info[i];
+  $("info").textContent=descriptions[i].textContent;
   $("visit").href=links[i].href;
-  $("visit").textContent=arrived?"进入仓库 ↗":"仓库 ↗";
-  $("name").textContent=locks[i].textContent;
+  $("visit").textContent=arrived?tr("进入仓库 ↗","Open repo ↗"):tr("仓库 ↗","Repo ↗");
+  $("name").textContent=names[i].textContent;
   const phase=arrived?"ARRIVED":guiding?range<3.5?"APPROACH":"EN ROUTE":lock<0?"TARGET":"LOCKED";
   $("tag").textContent=phase+"   /   0"+(i+1);
   const eta=!guiding&&closing>.03&&closing>.97*len(add(b.v,s.v,-1))&&range/closing<3600;
@@ -182,6 +247,8 @@ function instruments(){
 const keyMap=["KeyW","KeyS","KeyB","KeyD","KeyA","KeyR","KeyF","KeyE","KeyQ","ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Space","ShiftLeft","ShiftRight"];
 window.addEventListener("keydown",e=>{
   if(offline||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.code!=="Escape"&&e.target.closest?.(".panel")&&!["KeyN","Slash"].includes(e.code))return;
+  if(e.code==="Space"&&e.target.closest?.("button,a"))return;
   if(keyMap.includes(e.code)){
     e.preventDefault();manual();
     if(!e.repeat&&!paused){
@@ -337,9 +404,11 @@ function scene(now){
   }
 }
 canvas.addEventListener("webglcontextlost",fallback);
-controls();
+closePanels();
+language();
+tip(tr("正在载入星系…","Loading galaxy…"),0);
 engine(canvas).then(fn=>{
   draw=fn;
-  tip(coarse?"滑动接管飞船 · 点选星球":"拖动鼠标或按 WASD 接管飞船",5200);
+  tip(coarse?tr("滑动接管飞船 · 点选星球","Swipe to steer · Tap a planet"):tr("拖动鼠标或按 WASD 接管飞船","Drag or use WASD to pilot · Click a planet"),5200);
   requestAnimationFrame(scene);
 }).catch(err=>{console.error(err);fallback()});
