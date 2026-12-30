@@ -146,7 +146,7 @@ export function spacecraft(gl){
           pos=nozzle+vec3(uv*.61,.12);
         }else{
           // Conservative projected bounds for the volume, including banked turns.
-          vec3 tip=nozzle+basis[2]*(.95+1.87*throttle);
+          vec3 tip=nozzle+basis[2]*(1.24+2.32*throttle);
           vec2 a=nozzle.xy/-nozzle.z,b=tip.xy/-tip.z;
           vec2 margin=vec2(.38/max(1.,-tip.z-.35));
           pos=vec3(mix(min(a,b)-margin,max(a,b)+margin,corner),-1.);
@@ -164,6 +164,7 @@ export function spacecraft(gl){
     uniform highp int pass;
     uniform float seconds,throttle;
     uniform vec3 keyLight,fillLight;
+    uniform vec2 irradiance;
     uniform mat3 basis,camera;
     uniform highp sampler3D noiseTex;
     uniform sampler2D sky;
@@ -204,15 +205,16 @@ export function spacecraft(gl){
       vec3 env=textureLod(sky,st,rough*5.).rgb;
       float band=dot(world,normalize(vec3(-.162,.985,.027)));
       float disk=exp(-abs(band)*8.)*pow(sat(dot(R,keyLight)),3.);
-      vec3 reflected=env*env*2.8+vec3(.062,.08,.135)*(.64+world.y*.52)
-        +vec3(2.3,1.21,.53)*disk+vec3(.4,.67,1.21)*pow(sat(dot(R,fillLight)),5.);
+      vec3 reflected=env*env*2.8+vec3(.047,.063,.112)*(.64+world.y*.52)
+        +vec3(2.54,1.08,.35)*disk*irradiance.x+vec3(.32,.59,1.21)*pow(sat(dot(R,fillLight)),5.)*irradiance.y;
       // Grazing bands in the brushed silver skin separate the panel bevels.
       float strip=pow(sat(1.-abs(band-.18)),12.);
-      reflected+=vec3(.56,.71,.95)*strip;
-      vec3 color=reflected*fresnel+base*(.055+.15*max(0.,N.y));
-      color+=vec3(1.,.74,.47)*(base*.35*sat(dot(N,keyLight))+lobe(N,V,keyLight,f0,rough));
-      color+=vec3(.52,.73,1.18)*(base*.36*sat(dot(N,fillLight))+lobe(N,V,fillLight,f0,rough));
-      color+=vec3(.46,.63,.84)*pow(1.-nv,4.)*.38;
+      reflected+=vec3(.46,.64,.94)*strip;
+      vec3 color=reflected*fresnel+base*(.037+.084*max(0.,N.y));
+      color+=vec3(1.,.61,.31)*(base*.4*sat(dot(N,keyLight))+lobe(N,V,keyLight,f0,rough))*irradiance.x;
+      color+=vec3(.39,.69,1.22)*(base*.35*sat(dot(N,fillLight))+lobe(N,V,fillLight,f0,rough))*irradiance.y;
+      vec3 rim=vec3(1.,.5,.2)*irradiance.x*sat(dot(N,keyLight)+.17)+vec3(.25,.57,1.)*(.23+.65*irradiance.y);
+      color+=rim*pow(1.-nv,4.)*.55;
       // The hot engine lip casts blue light back onto the aft fuselage.
       vec3 bulb=basis*vec3(-local.xy,1.01-local.z);
       float light=.009*throttle/(.009+dot(bulb,bulb));
@@ -236,7 +238,7 @@ export function spacecraft(gl){
       // emission along the visible length. Both engines have independent eddies.
       vec3 ro=(-nozzle)*basis;
       vec3 rd=normalize(pos)*basis;
-      float span=.95+1.87*throttle;
+      float span=1.24+2.32*throttle;
       vec3 inv=1./(rd+vec3(.000001));
       vec3 a=(vec3(-.295,-.295,0.)-ro)*inv,b=(vec3(.295,.295,span)-ro)*inv;
       vec3 lo=min(a,b),hi=max(a,b);
@@ -250,7 +252,7 @@ export function spacecraft(gl){
         vec3 flow=vec3(p.xy*29.,p.z*6.-seconds*13.+sign(ro.x)*11.);
         float noise=grain(flow)+.43*grain(flow*2.7);
         float radial=length(p.xy)*mix(1.,1.+.4*noise,t);
-        float width=.063*(1.-.72*t)*(.93+.13*cos(p.z*18.-seconds*2.));
+        float width=.064*(1.-.68*t)*(.93+.13*cos(p.z*18.-seconds*2.));
         float r=radial/width;
         float core=exp(-r*r*1.72);
         float sheath=exp(-r*r*.44);
@@ -258,7 +260,7 @@ export function spacecraft(gl){
         float flicker=.88+.48*noise;
         vec3 hot=mix(vec3(1.65,1.62,1.92),vec3(.04,.58,1.),smoothstep(0.,.52,t));
         color+=(hot*core*2.6+vec3(.014,.21,.85)*sheath+vec3(.008,.038,.155)*haze)
-               *flicker*pow(1.-t,1.45);
+               *flicker*pow(1.-t,1.27);
       }
       return 1.-exp(-color*stepSize*throttle*6.);
     }
@@ -283,7 +285,7 @@ export function spacecraft(gl){
     gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,12*i);
   }
   gl.bindVertexArray(null);
-  return (s,focal,aspect,key,fill,camera)=>{
+  return (s,focal,aspect,key,fill,camera,diskPower,starPower)=>{
     gl.useProgram(program);
     gl.uniform1i(u("noiseTex"),0);
     gl.uniform1i(u("sky"),1);
@@ -293,6 +295,7 @@ export function spacecraft(gl){
     gl.uniform2f(u("lens"),focal,focal/aspect);
     gl.uniform3fv(u("keyLight"),key);
     gl.uniform3fv(u("fillLight"),fill);
+    gl.uniform2f(u("irradiance"),diskPower,starPower);
     gl.uniform1f(u("throttle"),s.engine+.5*s.jet);
     gl.uniform1f(u("seconds"),s.t);
     gl.enable(gl.DEPTH_TEST);

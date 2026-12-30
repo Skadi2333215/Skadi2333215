@@ -49,7 +49,7 @@ const tour=[
   [9,[4,1,2]], [2,[5,1,1]], [5,[-2,.6,-2]], [6,[3,1,-1]], [0,[4,.5,6]]
 ];
 export function create(){
-  const p=add(system(0)[0].p,[4,.5,6]), f=unit([-.195,.015,-1]);
+  const p=add(system(0)[0].p,[4,.5,6]), f=unit([-.123,.015,-1]);
   return {p,f,u:unit(cross(cross(f,up),f)),v:mul(f,1.55),t:0,b:system(0),auto:true,wide:1,tilt:0,route:-1,arrived:false,
     burst:0,jet:0,bank:0,engine:.5,parked:false,steer:0,lift:0,
     leg:0,age:0,match:-1,slow:false,boost:false};
@@ -71,7 +71,7 @@ function cruise(s,dt){
   const speed=Math.min(4.2,Math.sqrt(1.9*dist),.07+dist*.52);
   s.v=approach(s.v,add(b.v,dir,speed),dt*1.25);
   // Frame the first ring and the lens together, then follow the arriving world.
-  const weight=s.leg===0?.94:0;
+  const weight=s.leg===0?1.34:0;
   const gaze=unit(add(unit(delta),unit(mul(s.p,-1)),weight));
   face(s,gaze,dt,.44);
   s.age+=dt;
@@ -214,6 +214,14 @@ export function step(s,c,dt=STEP){
 }
 export const idle=()=>({z:0,yaw:0,pitch:0,roll:0,turbo:false,fast:false,brake:false});
 
+// A portrait viewport has much more sky above and below the flight path.
+// Keep the destinations and hull legible without changing the simulation.
+const portrait=aspect=>clamp((aspect-1)*1.25,0,1);
+export function focalLength(s,aspect){
+  return Math.min(.68+.174*portrait(aspect),.78*aspect)*
+    (1-.065*s.wide-.095*s.jet-.115*Math.max(0,(s.engine-.47)/.53));
+}
+
 // Chase camera. Smooth the frame independently of the ship's thrust and bank.
 // The hull is modelled in 3 m units, with the local +Z axis pointing aft.
 export function chase(s,dt,lens,aspect){
@@ -226,7 +234,7 @@ export function chase(s,dt,lens,aspect){
   s.follow={f,u};
   const pitch=-Math.min(.095,.105*aspect/lens)-s.tilt;
   const front=rotate(f,right,pitch),top=rotate(u,right,pitch);
-  const distance=Math.max(9.7,22.8*lens,10.5*lens/aspect)*(1+.12*s.engine+.57*wide);
+  const distance=Math.max(9.7,22.8*lens,10.5*lens/aspect)*(1+.12*s.engine+.57*wide)*(1-.26*portrait(aspect));
   const height=distance*Math.min(.32,.17*aspect/lens);
   const lateral=wide*.135*Math.sin(s.t*.19)*distance;
   const offset=add(add(mul(front,-distance),top,height),right,lateral);

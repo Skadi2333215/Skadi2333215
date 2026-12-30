@@ -1,5 +1,5 @@
-import {projects,add,cross,dot,len,unit,clamp,create,chase,engage,navigate,pilot,step,metrics,STEP,KM} from "./flight.js?v=12";
-import {engine} from "./renderer.js?v=12";
+import {projects,add,cross,dot,len,unit,clamp,create,chase,focalLength,engage,navigate,pilot,step,metrics,STEP,KM} from "./flight.js?v=14";
+import {engine} from "./renderer.js?v=14";
 
 const $=id=>document.getElementById(id),canvas=$("world");
 const s=create(), keys=new Set(), touches=new Map();
@@ -53,7 +53,7 @@ $("language").onclick=()=>{
   tip(paused?tr("模拟已暂停","Paused"):"",0);
 };
 const coarse=matchMedia("(pointer:coarse)").matches;
-const focal=()=>Math.min(.68,.78*innerHeight/innerWidth)*(1-.065*s.wide-.095*s.jet-.115*Math.max(0,(s.engine-.47)/.53));
+const focal=()=>focalLength(s,innerHeight/innerWidth);
 let view=chase(s,0,focal(),innerHeight/innerWidth);
 let dragYaw=0,dragPitch=0,dragRoll=0;
 const fmt=x=>Math.round(x*KM).toLocaleString("en-US");
@@ -153,6 +153,7 @@ canvas.ondblclick=()=>{if(!coarse)$("full").click()};
 $("movie").ondblclick=()=>$("full").click();
 function fallback(){
   offline=true;
+  $("poster")?.remove();
   for(const id of ["world","mode","pause","help","brake","boost","hide","readout","aim","arrow","drift"])$(id).hidden=true;
   $("hud").hidden=false;$("nav").hidden=false;$("guide").hidden=true;
   routes.forEach(b=>b.hidden=true);
@@ -408,7 +409,12 @@ closePanels();
 language();
 tip(tr("正在载入星系…","Loading galaxy…"),0);
 engine(canvas).then(fn=>{
-  draw=fn;
+  // Keep the first-frame poster until the live scene is ready to present.
+  draw=(...args)=>{
+    fn(...args);
+    $("poster")?.remove();
+    draw=fn;
+  };
   tip(coarse?tr("滑动接管飞船 · 点选星球","Swipe to steer · Tap a planet"):tr("拖动鼠标或按 WASD 接管飞船","Drag or use WASD to pilot · Click a planet"),5200);
   requestAnimationFrame(scene);
 }).catch(err=>{console.error(err);fallback()});

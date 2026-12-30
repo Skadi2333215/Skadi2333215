@@ -1,6 +1,6 @@
 // Orbital rubble uses indexed, subdivided icospheres. Each chunk has its own spin,
 // shape, inclination and radius. Luminous trails use the same depth projection.
-import {projects,add,unit} from "./flight.js?v=12";
+import {projects,add,unit} from "./flight.js?v=14";
 
 function rock(detail){
   const t=(1+Math.sqrt(5))/2;
@@ -90,6 +90,7 @@ const basalt=`#version 300 es
 const trails=shared+`
   uniform vec4 worlds[4];
   uniform float jet;
+  uniform vec3 velocity;
   uniform vec2 focus;
   uniform highp int kind;
   out vec2 local;
@@ -99,7 +100,26 @@ const trails=shared+`
     int k=gl_VertexID;
     float x=(k==0||k==3||k==5)?0.:1.;
     float y=(k==0||k==1||k==3)?-1.:1.;
-    if(kind==1){
+    if(kind==2){
+      // Spatially anchored grains. Fade at the edge of the sampling volume
+      // before wrapping, and expose the short path swept during the shutter.
+      vec3 seed=vec3(rnd(i+6.),rnd(i+7.),rnd(i+8.));
+      vec3 d=(fract(seed-eye/7.)-.5)*7.;
+      float r=length(d);
+      vec4 head=project(eye+d),tail=project(eye+d+velocity*.009);
+      if(r>3.48||r<.27||min(head.w,tail.w)<.12){
+        gl_Position=vec4(0.,0.,2.,1.);tint=vec3(0);local=vec2(0);return;
+      }
+      vec2 delta=(head.xy/head.w-tail.xy/tail.w)*screen;
+      vec2 dir=normalize(delta+vec2(.00001));
+      float width=clamp(screen.y*.0018/r,1.15,2.65);
+      vec4 point=mix(tail,head,x);
+      point.xy+=(vec2(-dir.y,dir.x)*y+dir*(x*2.-1.))*width*point.w*2./screen;
+      gl_Position=point;
+      float alpha=smoothstep(.27,.66,r)*(1.-smoothstep(1.15,3.48,r));
+      tint=mix(vec3(.45,.69,1.),vec3(1.,.78,.58),rnd(i+4.))*alpha*(.13+.43*rnd(i+9.));
+      local=vec2(x,y);
+    }else if(kind==1){
       // Projected dust streaming from the direction of travel.
       float a=rnd(i)*6.283185;
       vec2 d=vec2(cos(a),sin(a));
@@ -107,12 +127,12 @@ const trails=shared+`
       float phase=fract(rnd(i+2.)+speed*clockTime);
       float radius=.11+.96*phase*phase;
       float extent=(.055+.25*rnd(i+3.))*jet*(.27+phase);
-      float width=(.94+2.26*rnd(i+4.))*max(1.,screen.y/1000.);
+      float width=(.87+1.98*rnd(i+4.))*max(1.,screen.y/1000.);
       vec2 pos=focus+(radius-extent*(1.-x))*d*min(screen.x,screen.y)*1.35;
       pos+=vec2(-d.y,d.x)*width*y;
       gl_Position=vec4(pos*2./screen,0.,1.);
       float visibility=smoothstep(.13,.3,phase)*(1.-smoothstep(.79,1.,phase));
-      tint=mix(vec3(.18,.49,1.),vec3(.84,.95,1.),rnd(i+5.))*visibility*jet*(.42+.94*rnd(i+6.));
+      tint=mix(vec3(.18,.49,1.),vec3(.84,.95,1.),rnd(i+5.))*visibility*jet*(.32+.79*rnd(i+6.));
       local=vec2(x,y);
     }else{
       // A grazing chord through the upper atmosphere. Within each shower the
@@ -165,6 +185,7 @@ const glow=`#version 300 es
     float x=local.x,y=local.y;
     float strand=exp(-y*y*14.)+.22*exp(-y*y*3.);
     float value=x*x*strand;
+    if(kind==2)value=strand*smoothstep(0.,.67,x)*(1.-smoothstep(.79,1.,x));
     if(kind==0){
       float head=exp(-pow(abs(x-1.)*45.,2.)-y*y*8.);
       value=value*(1.-smoothstep(1.,1.012,x))+head*1.6;
@@ -198,7 +219,7 @@ export function debris(gl){
     const radius=outer?34+13*rnd(id):18+8*rnd(id);
     const tilt=(outer?-.09:.28)+(rnd(id+2)-.5)*.27;
     const bank=.2*(rnd(id+3)-.5);
-    return {id,radius,angle:Math.PI*2*rnd(id+1),rate:.009*(34/radius)**1.5,
+    return {id,radius,angle:Math.PI*2*rnd(id+1)+.18,rate:.009*(34/radius)**1.5,
       size:.012+.17*rnd(id+4)**5,ct:Math.cos(tilt),st:Math.sin(tilt),cb:Math.cos(bank),sb:Math.sin(bank)};
   });
   const tiers=[1,2,3,4].map(level=>{
@@ -256,6 +277,9 @@ export function debris(gl){
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
     gl.uniform1i(u("kind"),0);
     gl.drawArraysInstanced(gl.TRIANGLES,0,6,90);
+    gl.uniform3fv(u("velocity"),s.v);
+    gl.uniform1i(u("kind"),2);
+    gl.drawArraysInstanced(gl.TRIANGLES,0,6,740);
     gl.disable(gl.DEPTH_TEST);
     if(s.jet>.005&&s.hull){
       const k=w*focal/Math.max(.55,-velocity[2]);
