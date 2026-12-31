@@ -107,6 +107,7 @@ vec4 disk(vec3 p,float order,float footprint){
 }
 // Integrate the Schwarzschild null-geodesic equation in inverse radius u=1/r.
 // Each ray stays in the plane spanned by the observer and its initial tangent.
+vec3 rings(vec3 color,vec3 ray,float depth);
 vec3 blackHole(vec3 ray,vec3 bg,float depth){
     vec3 radial=normalize(eye);
     float u=lensScale/length(eye);
@@ -152,6 +153,8 @@ vec3 blackHole(vec3 ray,vec3 bg,float depth){
             if(depth>1e7&&bend>.001){
                 float blur=clamp(log2(1.+.54/max(.001,impact-2.59)),0.,4.);
                 bg=galaxy(normalize(mix(ray,dir,bend)),blur);
+                // Only the starfield was replaced. Restore the distant ring behind the disk.
+                if(dot(planet0.xyz,ray)>0.)bg=rings(bg,ray,depth);
             }
             acc+=alpha*bg;
             break;

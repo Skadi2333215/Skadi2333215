@@ -36,6 +36,109 @@ export function system(t){
   }
   return bodies;
 }
+// A navigation target outside the list of planet-sized shader bodies.
+export const PROBE=10;
+const ringNormal=unit([-.373,.902,.216]);
+export function probe(s){
+  const planet=s.b[0],offset=rotate([11.65,2.8,2],ringNormal,.026*s.t);
+  const b={p:add(planet.p,offset),v:add(planet.v,cross(ringNormal,offset),.026),r:.012};
+  if(s.impact){
+    // Critically damped translation back to the moving orbital reference.
+    const t=s.t-s.impact.time,{kick,offset}=s.impact,k=1.35,decay=Math.exp(-k*t);
+    b.p=add(b.p,add(mul(offset,1+k*t),kick,t),decay);
+    b.v=add(b.v,add(mul(offset,-k*k*t),kick,1-k*t),decay);
+  }
+  return b;
+}
+// Close flight uses a shared local scale for both meshes and contact shapes.
+export const HULL_UNIT=.012, RELAY_UNIT=.062;
+export function probeBasis(s){
+  const angle=.013*s.t+.09;
+  const front=unit([Math.sin(angle),.15,Math.cos(angle)]);
+  const right=unit(cross([-.26,1,0],front));
+  const axes=[right,cross(front,right),front];
+  if(!s.impact)return axes;
+  const {axis,spin,time}=s.impact,t=s.t-time;
+  return axes.map(v=>rotate(v,axis,spin*t*Math.exp(-.95*t)));
+}
+export const recovering=s=>!!s.impact&&s.t-s.impact.time<s.impact.lock;
+const surfaces=[
+  // Centre and half extents in the instrument frame, in half-spans.
+  ["bus",[0,-.025,0],[.18,.195,.19]],
+  ["dish",[-.05,.318,.054],[.246,.109,.217]],
+  ["panel",[-.645,0,0],[.359,.12,.012]],
+  ["panel",[.645,0,0],[.359,.12,.012]],
+  ["boom",[-.12,-.33,0],[.042,.122,.035]]
+];
+// Forward offset, lateral offset, contact radius in hull units.
+const contacts=[[1.02,0,.16],[.34,0,.33],[-.37,0,.48],[-.69,-.86,.18],[-.69,.86,.18]];
+function sweep(origin,travel,center,half,r){
+  let first=0,last=1,normal=null;
+  for(let i=0;i<3;i++){
+    const d=origin[i]-center[i],extent=half[i]+r,v=travel[i];
+    if(Math.abs(v)<1e-10){
+      if(Math.abs(d)>extent)return;
+      continue;
+    }
+    const sign=Math.sign(v),enter=(-sign*extent-d)/v,exit=(sign*extent-d)/v;
+    if(enter>=first){
+      first=enter;normal=[0,0,0];normal[i]=-sign;
+    }
+    last=Math.min(last,exit);
+    if(first>last)return;
+  }
+  if(normal)return {first,normal};
+}
+function probeContact(s,dt){
+  const b=probe(s),relative=add(s.v,b.v,-1),delta=add(s.p,b.p,-1);
+  // The orbital positions have advanced one tick; the hull hasn't moved yet.
+  const start=add(delta,b.v,dt);
+  if(len(start)>.09+len(relative)*dt)return false;
+  const axes=probeBasis(s),local=v=>axes.map(a=>dot(v,a)/RELAY_UNIT);
+  const travel=local(mul(relative,dt));
+  const wing=unit(cross(s.f,rotate(s.u,s.f,s.bank)));
+  let hit;
+  for(const [fore,side,radius] of contacts){
+    const point=add(mul(s.f,fore*HULL_UNIT),wing,side*HULL_UNIT);
+    const origin=local(add(start,point));
+    for(const [part,center,half] of surfaces){
+      const test=sweep(origin,travel,center,half,radius*HULL_UNIT/RELAY_UNIT);
+      if(test&&(!hit||test.first<hit.first)){
+        const normal=axes[test.normal.findIndex(Boolean)],sign=test.normal.find(Boolean);
+        hit={part,first:test.first,n:mul(normal,sign),point:add(point,normal,-sign*radius*HULL_UNIT)};
+      }
+    }
+  }
+  if(!hit)return false;
+  const {part,first,point}=hit;
+  // The bus has bevelled faces. A central hit should bounce back towards
+  // the approach path instead of kicking sideways along a bounding-box face.
+  const centre=add(start,relative,dt*first);
+  const n=part==="bus"?unit(add(hit.n,unit(centre),2.5)):hit.n;
+  const speed=-dot(relative,n);
+  if(speed<.001)return false;
+  const hard=speed>.55,force=clamp(speed/.95,.09,1);
+  const contact=add(centre,point);
+  const torque=cross(contact,mul(n,-1));
+  const axis=len(torque)>.001?unit(torque):wing;
+  const spin=(.5+force*4.2)*(1+Math.min(1,len(torque)/.04));
+  // Resolve only the inward component, keeping tangential velocity on a graze.
+  const impulse=speed*(part==="panel"?1.32:1.52);
+  const kick=Math.min(.42,impulse*.26);
+  const old=s.impact;
+  const offset=old?mul(old.kick,(s.t-old.time)*Math.exp(-1.35*(s.t-old.time))):zero;
+  s.p=add(s.p,s.v,dt*first);
+  const origin=add(s.p,point);
+  s.v=add(s.v,n,impulse-kick);
+  s.p=add(s.p,s.v,dt*(1-first));
+  pilot(s);s.match=-1;s.parked=true;s.burst=0;s.boost=false;s.jet=0;
+  s.localFlight=true;
+  s.impact={time:s.t,part,hard,force,axis,spin,kick:mul(n,-kick),offset,
+    sign:Math.sign(dot(axis,s.f)||dot(n,wing))||1,lock:hard?1.35:0,
+    origin,drift:b.v,normal:n};
+  return true;
+}
+
 export function metrics(s,b){
   const d=add(b.p,s.p,-1);
   return {range:len(d)-b.r,closing:dot(unit(d),add(s.v,b.v,-1))};
@@ -97,9 +200,11 @@ function face(s,gaze,dt,rate,vertical=up){
   s.bank+=(bank-s.bank)*(1-Math.exp(-dt*4));
 }
 export function pilot(s){
+  if(s.route===PROBE&&len(add(s.p,probe(s).p,-1))<.65)s.localFlight=true;
   s.softDock=false;s.dwell=0;s.auto=false;s.route=-1;s.arrived=false;s.steer=s.lift=0;
 }
 function automatic(s,id){
+  s.localFlight=false;
   s.softDock=false;s.dwell=0;s.auto=true;s.route=id;s.arrived=false;s.match=-1;
   s.age=0;s.burst=0;s.boost=false;s.parked=false;
 }
@@ -129,7 +234,7 @@ function approachCourse(s,dir,distance){
   return add(mul(dir,Math.cos(angle)),away,Math.sin(angle));
 }
 function inbound(s,dt){
-  const b=s.b[s.route],d=add(b.p,s.p,-1),dir=unit(d);
+  const b=s.route===PROBE?probe(s):s.b[s.route],d=add(b.p,s.p,-1),dir=unit(d);
   const gap=len(d)-b.r-.18;
   const course=approachCourse(s,dir,len(d)-b.r);
   const speed=clamp(Math.min(gap*1.12,Math.sqrt(16*Math.max(0,gap))),-.3,22);
@@ -138,7 +243,7 @@ function inbound(s,dt){
   if(s.softDock)s.v=add(s.v,add(travel,s.v,-1),1-Math.exp(-2.5*dt));
   else s.v=approach(s.v,travel,dt*10);
   // Flare into a low pass, with the local horizon just above the nose.
-  const k=clamp(1-gap/b.r,0,1),flare=k*k*(3-2*k);
+  const k=s.route===PROBE?0:clamp(1-gap/b.r,0,1),flare=k*k*(3-2*k);
   if(k>0&&!s.north)s.north=Math.abs(dot(dir,s.u))<.96?s.u:s.f;
   const axis=unit(cross(dir,s.north||s.u));
   // Level the bow for takeoff. The camera can still see the curved surface.
@@ -160,12 +265,35 @@ export function engage(s){
 }
 export function step(s,c,dt=STEP){
   const previous=s.b;
+  if(s.impact&&s.t-s.impact.time>8)s.impact=null;
   s.t+=dt;s.b=system(s.t);
   // Carry the orbital acceleration into the ship's moving frame.
+  if(s.readHold)return;
   if(s.softDock&&s.route>=0)s.v=add(s.v,add(s.b[s.route].v,previous[s.route].v,-1));
   s.wide+=((s.auto&&s.route<0?1:0)-s.wide)*(1-Math.exp(-dt*2.4));
   if(s.route<0)s.tilt*=Math.exp(-dt*3);
-  if(s.route>=0)inbound(s,dt);
+  const age=s.impact?s.t-s.impact.time:Infinity;
+  const stunned=recovering(s);
+  if(stunned||age<.19){
+    const {sign,force}=s.impact;
+    turn(s,sign*.48*force*Math.exp(-age*4)*dt,.37*force*Math.exp(-age*3)*dt);
+    s.bank+=sign*(stunned?9.4*(1-age/1.35):force*4)*dt;
+    if(age+dt>=s.impact.lock)s.bank=Math.atan2(Math.sin(s.bank),Math.cos(s.bank));
+    if(stunned){
+      // Stabilization jets bring the nose back towards the contact while
+      // the roll coasts down independently of the chase camera.
+      const dir=unit(add(probe(s).p,s.p,-1));
+      const axis=cross(s.f,dir);
+      if(len(axis)>.00001){
+        const angle=Math.min(1.85*dt,Math.acos(clamp(dot(s.f,dir),-1,1))*dt*4.8);
+        s.f=unit(rotate(s.f,unit(axis),angle));
+        s.u=unit(rotate(s.u,unit(axis),angle));
+      }
+      const drift=probe({...s,impact:null}).v;
+      s.v=add(drift,add(s.v,drift,-1),Math.exp(-1.65*dt));
+    }
+    s.steer=s.lift=0;
+  }else if(s.route>=0)inbound(s,dt);
   else if(s.auto)cruise(s,dt);
   else{
     // Assisted thrust steers the velocity towards the bow, retaining a little slip.
@@ -190,7 +318,13 @@ export function step(s,c,dt=STEP){
     s.dwell=dock===undefined?0:s.dwell+dt;
     const target=s.match>=0?s.b[s.match].v:s.parked?zero:mul(s.f,speed);
     const power=turbo?16:s.parked?9:s.match>=0?3.8:len(s.v)>5.6?10:s.boost?3.6:2.7;
-    if(s.dwell>=1.5-1e-9){
+    if(s.localFlight&&len(add(s.p,probe(s).p,-1))>.72)s.localFlight=false;
+    if(s.localFlight){
+      // Thrust is relative to the moving orbit on departure from escort.
+      const base=probe({...s,impact:null}).v;
+      const speed=s.parked?0:turbo?1.6:s.boost?.85:.16;
+      s.v=approach(s.v,add(base,s.f,speed),dt*(turbo?5.2:1.2));
+    }else if(s.dwell>=1.5-1e-9){
       navigate(s,dock);
       s.softDock=true;
     }else if(s.parked||s.match>=0)s.v=approach(s.v,target,dt*power);
@@ -213,8 +347,9 @@ export function step(s,c,dt=STEP){
     if(closing>cap){s.v=add(s.v,n,cap-closing);s.slow||=closing-cap>.0001}
   }
   s.jet+=((s.burst>0&&!s.slow?1:0)-s.jet)*(1-Math.exp(-12*dt));
-  const power=s.auto?clamp(.23+len(s.v)*.12,.24,1):s.parked||s.match>=0?0:s.slow?.34:s.boost?1:c.z>0?.74:.47;
+  const power=stunned||s.reading?0:s.auto?clamp(.23+len(s.v)*.12,.24,1):s.parked||s.match>=0?0:s.slow?.34:s.boost?1:c.z>0?.74:.47;
   s.engine+=(power-s.engine)*(1-Math.exp(-9*dt));
+  if(age>.4&&!s.auto&&probeContact(s,dt))return;
   s.p=add(s.p,s.v,dt);
 }
 export const idle=()=>({z:0,yaw:0,pitch:0,roll:0,turbo:false,fast:false,brake:false});
@@ -237,15 +372,17 @@ export function chase(s,dt,lens,aspect){
   const right=unit(cross(f,add(mul(prev.u,1-a),s.u,a)));
   const u=unit(cross(right,f));
   s.follow={f,u};
-  const pitch=-Math.min(.095,.105*aspect/lens)-s.tilt;
+  const age=s.impact?s.t-s.impact.time:Infinity;
+  const shake=age<.6?s.impact.force*Math.exp(-8*age)*.041:0;
+  const pitch=-Math.min(.095,.105*aspect/lens)-s.tilt+(shake?shake*Math.cos(age*49):0);
   const front=rotate(f,right,pitch),top=rotate(u,right,pitch);
   // Pull back for scale, keeping the silhouette readable on narrow screens.
   const framing=1.25*(1-.26*portrait(aspect));
   const distance=Math.max(9.7,22.8*lens,10.5*lens/aspect)*(1+.12*s.engine+.57*wide)*framing;
   const height=distance*Math.min(.32,.17*aspect/lens);
-  const lateral=wide*.135*Math.sin(s.t*.19)*distance;
+  const lateral=(wide*.135*Math.sin(s.t*.19)+(shake?shake*Math.sin(age*68):0))*distance;
   const offset=add(add(mul(front,-distance),top,height),right,lateral);
-  const cam={...s,f:front,u:top,p:add(s.p,offset,3/(KM*1000))};
+  const cam={...s,f:front,u:top,shipPosition:s.p,p:add(s.p,offset,3/(KM*1000))};
   const shipUp=rotate(s.u,s.f,s.bank);
   const local=v=>[dot(v,right),dot(v,top),-dot(v,front)];
   cam.hull={matrix:[...local(cross(s.f,shipUp)),...local(shipUp),...local(mul(s.f,-1))],

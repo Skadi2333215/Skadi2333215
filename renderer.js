@@ -1,6 +1,7 @@
-import {debris} from "./debris.js?v=16";
-import {spacecraft} from "./ship.js?v=14";
-import {unit,mul,cross,len,add,dot,clamp,LENS_SCALE} from "./flight.js?v=16";
+import {impactEffects} from "./impact.js?v=23";
+import {debris} from "./debris.js?v=23";
+import {spacecraft} from "./ship.js?v=23";
+import {unit,mul,cross,len,add,dot,clamp,LENS_SCALE} from "./flight.js?v=23";
 import {optics} from "./optics.js?v=14";
 
 // Sample the angular size of the two light sources from the hull. A nearby
@@ -26,7 +27,7 @@ export async function engine(canvas){
   if(!gl)throw Error("WebGL 2");
   const sky=new Image();
   sky.src="./milkyway.webp?v=14";
-  const [src]=await Promise.all([fetch("./space.frag?v=16").then(r=>r.text()),sky.decode()]);
+  const [src]=await Promise.all([fetch("./space.frag?v=18").then(r=>r.text()),sky.decode()]);
 
   const parallel=gl.getExtension("KHR_parallel_shader_compile");
   const program=gl.createProgram();
@@ -69,6 +70,7 @@ export async function engine(canvas){
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.uniform1i(u("sky"),1);
+  const effects=impactEffects(gl);
   const ice=iceField(gl),ship=spacecraft(gl),particles=debris(gl),lens=optics(gl);
   return (s,focal,scale)=>{
     const r=Math.min(Math.max(devicePixelRatio,1.25),2304/innerWidth,1600/innerHeight)*scale;
@@ -93,9 +95,15 @@ export async function engine(canvas){
     if(len(rel)<s.b[0].r*2.14+4.8)ice(rel,s.b[0].r,s.t,camera,focal,w,h);
     const view=v=>[dot(v,cross(s.f,s.u)),dot(v,s.u),-dot(v,s.f)];
     particles(s,camera,focal,w,h,view(unit(s.v)));
+    if(s.relay){
+      const target={p:s.relay.p,b:s.b};
+      ship(s,focal,h/w,view(unit(mul(target.p,-1))),view(unit(add(s.b[3].p,target.p,-1))),camera,
+        illumination(target,7),illumination(target,3),s.relay);
+    }
     if(s.hull){
       ship(s,focal,h/w,view(unit(mul(s.p,-1))),view(unit(add(s.b[3].p,s.p,-1))),camera,
         illumination(s,7),illumination(s,3));
+      if(s.impact)effects(s,focal,w,h,view);
     }
   };
 }

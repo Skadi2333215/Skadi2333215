@@ -1,9 +1,10 @@
-import {projects,add,cross,dot,len,unit,clamp,create,chase,focalLength,engage,navigate,pilot,step,metrics,STEP,KM} from "./flight.js?v=16";
-import {engine} from "./renderer.js?v=16";
+import {relayFrame} from "./probe.js?v=23";
+import {PROBE,probe,recovering,projects,add,cross,dot,len,unit,clamp,create,chase,focalLength,engage,navigate,pilot,step,metrics,STEP,KM} from "./flight.js?v=23";
+import {engine} from "./renderer.js?v=23";
 
 const $=id=>document.getElementById(id),canvas=$("world");
 const s=create(), keys=new Set(), touches=new Map();
-const locks=[...document.querySelectorAll(".lock")],links=[...document.querySelectorAll("nav a")];
+const locks=[...document.querySelectorAll(".lock")];
 const routes=[...document.querySelectorAll(".route")];
 let english=!navigator.language.toLowerCase().startsWith("zh");
 try{
@@ -25,6 +26,9 @@ function language(){
   $("language").lang=tr("en","zh-CN");
   label($("language"),tr("English","切换至中文"));
   for(const [el,zh] of translated)el.textContent=tr(zh,el.dataset.en);
+  $("beacon").setAttribute("aria-label",tr("跟随探测器","Follow probe"));
+  label($("archive"),tr("已读日志","Saved log"));
+  label($("seal"),tr("合上日志","Close log"));
   label($("help"),tr("驾驶说明","Flight manual"),"  /");
   label($("hide"),tr("隐藏仪表","Hide controls"),"  H");
   label($("unlock"),tr("取消锁定","Unlock target"));
@@ -35,12 +39,10 @@ function language(){
   document.querySelectorAll(".close").forEach(b=>label(b,tr("关闭","Close")));
   locks.forEach((button,i)=>{
     const name=names[i].textContent;
-    label(button,offline?tr("打开","Open ")+name:tr("锁定","Lock onto ")+name);
+    label(button,offline?name:tr("锁定","Lock onto ")+name);
     button.setAttribute("aria-describedby",descriptions[i].id);
     routes[i].textContent=tr("自动导航","Fly");
     label(routes[i],tr("自动导航至","Fly to ")+name);
-    links[i].textContent=tr("仓库 ↗","Repo ↗");
-    label(links[i],tr("打开"+name+"仓库","Open "+name+" repository"));
   });
   document.onfullscreenchange();
   controls();
@@ -74,7 +76,8 @@ function controls(){
   $("aim").hidden=s.auto;
 }
 function manual(){
-  if(s.auto){pilot(s);dirty=true;controls()}
+  if(recovering(s))return;
+  if(s.auto){pilot(s);clearVisit();dirty=true;controls()}
   gentle=false;tip("");
 }
 function reset(){
@@ -96,12 +99,12 @@ function select(i){
   closePanels();s.match=-1;lock=i;hover=null;
   if(i>=0){
     manual();
-    $("visit").href=links[i].href;
     $("info").textContent=descriptions[i].textContent;tip("");
   }
   controls();instruments();
 }
 function fly(i){
+  if(recovering(s))return;
   reset();select(i);paused=false;
   navigate(s,projects[i]);departure=metrics(s,s.b[projects[i]]).range;
   controls();instruments();
@@ -131,6 +134,8 @@ locks.forEach((button,i)=>button.onclick=()=>select(i));
 $("unlock").onclick=()=>select(-1);
 $("match").onclick=()=>{s.parked=s.match>=0;s.match=s.match>=0?-1:projects[lock];controls()};
 $("mode").onclick=()=>{
+  if(recovering(s))return;
+  $("mode").blur();
   const wasAuto=s.auto;
   closePanels();reset();select(-1);paused=gentle=false;
   if(wasAuto)manual();else engage(s);
@@ -152,12 +157,13 @@ document.onfullscreenchange=()=>{
 canvas.ondblclick=()=>{if(!coarse)$("full").click()};
 $("movie").ondblclick=()=>$("full").click();
 function fallback(){
-  offline=true;
+  offline=true;clearVisit();
+  $("beacon").hidden=$("readLog").hidden=true;
   $("poster")?.remove();
   for(const id of ["world","mode","pause","help","brake","boost","hide","readout","aim","arrow","drift"])$(id).hidden=true;
   $("hud").hidden=false;$("nav").hidden=false;$("guide").hidden=true;
   routes.forEach(b=>b.hidden=true);
-  locks.forEach((b,i)=>b.onclick=()=>links[i].click());
+  locks.forEach(b=>b.disabled=true);
   $("movie").src="https://raw.githubusercontent.com/Skadi2333215/Skadi2333215/main/assets/orbit"+(innerWidth<700?"-mobile":"")+".webp";
   $("movie").hidden=false;
   $("menu").setAttribute("aria-expanded","true");
@@ -184,15 +190,79 @@ function hit(x,y){
 function marker(el,x,y){
   el.style.left=innerWidth/2+x+"px";el.style.top=innerHeight/2+y+"px";
 }
+const logKey="skadi.log.orbit-01";
+try{$("archive").hidden=localStorage.getItem(logKey)!=="read"}catch{}
+function followProbe(){
+  if(recovering(s))return;
+  $("beacon").blur();
+  reset();select(-1);paused=gentle=false;
+  navigate(s,PROBE);
+  controls();instruments();
+}
+$("beacon").onclick=followProbe;
+function updateProbe(){
+  const light=$("beacon"),relay=view.relay;
+  light.hidden=!relay;
+  if(relay){
+    const {x,y,size}=relay;
+    marker(light,x,y);
+    light.style.width=Math.max(56,size)+"px";
+    light.style.height=Math.max(56,size*.44)+"px";
+    light.style.pointerEvents=s.route===PROBE?"none":"auto";
+    // A paired flash distinguishes the beacon from single points of starlight.
+    const phase=s.t%2.2;
+    const flash=Math.max(0,1-Math.abs(phase-.22)/.22,1-Math.abs(phase-.78)/.22);
+    const lamp=light.lastElementChild;
+    lamp.style.opacity=(.18+.82*flash)*clamp(size/48,0,1);
+    lamp.style.transform=`translate(${relay.lampX}px,${relay.lampY}px) scale(${1+flash*.75})`;
+  }
+  $("readLog").hidden=recovering(s)||len(add(probe(s).p,s.p,-1))>.52||$("hud").hidden||!$("nav").hidden||!$("guide").hidden||$("letter").open;
+}
+function readOnSite(){
+  if(recovering(s))return;
+  if(metrics(s,probe(s)).range>.52)return;
+  followProbe();
+  s.v=probe(s).v;
+  $("archive").hidden=false;
+  try{localStorage.setItem(logKey,"read")}catch{}
+  openLetter();
+}
+function openLetter(){
+  reset();closePanels();tip("");
+  // Shut down both nozzles even when the flight clock is paused.
+  s.reading=true;
+  s.engine=s.jet=s.burst=0;
+  s.boost=false;
+  dirty=true;
+  $("letter").showModal();
+  $("letter").scrollTop=0;
+  $("readLog").hidden=true;
+}
+$("readLog").onclick=readOnSite;
+$("archive").onclick=()=>{
+  if(recovering(s))return;
+  s.readHold=s.match<0&&!s.arrived;
+  openLetter();
+};
+$("letter").onclose=()=>{
+  s.readHold=s.reading=false;
+  if(!offline)updateProbe();
+};
+function clearVisit(){
+  $("visit").hidden=true;
+  $("visit").removeAttribute("href");
+  $("readout").classList.remove("arrived");
+}
 function instruments(){
+  if(!offline&&draw)updateProbe();
   if($("hud").hidden)return;
   const bow=project(s.f),drift=project(s.v);
   marker($("aim"),bow.x,bow.y);
   $("drift").hidden=s.auto||drift.z<.001||Math.hypot(drift.x-bow.x,drift.y-bow.y)<9;
   if(!$("drift").hidden)marker($("drift"),drift.x,drift.y);
-  const status=paused?"PAUSED":s.arrived?"IN ORBIT":s.route>=0?"AUTOPILOT":s.slow?"BRAKING":s.parked?"HOLD":s.match>=0?"SYNC":s.auto?"CRUISE":s.burst>0?"SUPER":s.boost?"BOOST":"MANUAL";
+  const status=paused?"PAUSED":s.reading?"ENGINE OFF":recovering(s)?"TUMBLE":s.impact&&s.t-s.impact.time<.6?"CONTACT":s.readHold?"HOLD":s.route===PROBE&&s.arrived?"SYNC":s.arrived?"IN ORBIT":s.route>=0?"AUTOPILOT":s.slow?"BRAKING":s.parked?"HOLD":s.match>=0?"SYNC":s.auto?"CRUISE":s.burst>0?"SUPER":s.boost?"BOOST":"MANUAL";
   $("status").firstElementChild.textContent=status;
-  $("status").lastElementChild.textContent=fmt(len(s.v))+" km/s";
+  $("status").lastElementChild.textContent=fmt(s.readHold?0:len(s.v))+" km/s";
   let i=lock;
   if(i<0&&hover)i=hit(...hover);
   if(i<0&&!s.auto)i=projects.findIndex(id=>metrics(s,s.b[id]).range<.48);
@@ -201,10 +271,10 @@ function instruments(){
     if(center>=0&&metrics(s,s.b[projects[center]]).range<9)i=center;
   }
   $("arrow").hidden=true;
-  $("readout").hidden=i<0||!$("nav").hidden||!$("guide").hidden;
-  if($("readout").hidden)return;
+  $("readout").hidden=s.route===PROBE||!$("readLog").hidden||i<0||!$("nav").hidden||!$("guide").hidden;
+  if($("readout").hidden){clearVisit();return}
   const b=s.b[projects[i]],q=project(add(b.p,s.p,-1)),{range,closing}=metrics(s,b);
-  const guiding=s.route>=0,arrived=s.arrived||(!s.auto&&range<.48);
+  const guiding=s.route>=0,arrived=s.arrived&&s.route===projects[i];
   if(lock>=0&&!arrived){
     const edge=Math.max(Math.abs(q.x)/(innerWidth*.42),Math.abs(q.y)/(innerHeight*.33));
     const arrow=$("arrow");
@@ -224,7 +294,11 @@ function instruments(){
       }
     }
   }
-  $("readout").classList.toggle("arrived",arrived);
+  if(arrived){
+    $("readout").classList.add("arrived");
+    $("visit").href="https://github.com/Skadi2333215/"+locks[i].dataset.repo;
+    $("visit").hidden=false;
+  }else clearVisit();
   $("details").hidden=lock<0&&!arrived;
   $("match").hidden=guiding||arrived;
   $("fly").hidden=arrived;
@@ -236,8 +310,6 @@ function instruments(){
     $("progress").firstElementChild.style.transform="scaleX("+ratio+")";
   }
   $("info").textContent=descriptions[i].textContent;
-  $("visit").href=links[i].href;
-  $("visit").textContent=arrived?tr("进入仓库 ↗","Open repo ↗"):tr("仓库 ↗","Repo ↗");
   $("name").textContent=names[i].textContent;
   const phase=arrived?"ARRIVED":guiding?range<3.5?"APPROACH":"EN ROUTE":lock<0?"TARGET":"LOCKED";
   $("tag").textContent=phase+"   /   0"+(i+1);
@@ -247,10 +319,11 @@ function instruments(){
 }
 const keyMap=["KeyW","KeyS","KeyB","KeyD","KeyA","KeyR","KeyF","KeyE","KeyQ","ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Space","ShiftLeft","ShiftRight"];
 window.addEventListener("keydown",e=>{
-  if(offline||e.ctrlKey||e.metaKey||e.altKey)return;
+  if($("letter").open||offline||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.code!=="Escape"&&e.target.closest?.(".panel")&&!["KeyN","Slash"].includes(e.code))return;
   if(e.code==="Space"&&e.target.closest?.("button,a"))return;
   if(keyMap.includes(e.code)){
+    if(recovering(s)){e.preventDefault();return}
     e.preventDefault();manual();
     if(!e.repeat&&!paused){
       if(e.code==="Space")burstTap=true;
@@ -382,8 +455,15 @@ function scene(now){
   if(!paused){
     const c=input();
     acc+=Math.min(.25,elapsed/1000)*(gentle?.18:1);
-    const match=s.match,route=s.route;
+    const match=s.match,route=s.route,impact=s.impact,locked=recovering(s);
     while(acc>=STEP){step(s,c);acc-=STEP}
+    if(s.impact&&s.impact!==impact){
+      reset();lock=-1;controls();
+      const part={panel:tr("太阳能板","Solar array"),bus:tr("机身","Hull"),dish:tr("天线","Dish"),boom:tr("探测臂","Boom")};
+      tip(part[s.impact.part]+(s.impact.hard?tr("撞击 · 姿态失控"," impact · Tumbling"):tr("轻碰 · 已弹开"," contact · Rebounding")),1350);
+    }else if(locked&&!recovering(s)){
+      reset();tip(tr("姿态稳定 · 可接管","Stabilized · Controls restored"),1900);
+    }
     if(route!==s.route){lock=projects.indexOf(s.route);hover=null;controls()}
     else if(match!==s.match)controls();
     if(elapsed>0)brakeTap=burstTap=false;
@@ -393,7 +473,9 @@ function scene(now){
   }
   if(!paused||dirty){
     view=chase(s,Math.min(.1,elapsed/1000),focal(),innerHeight/innerWidth);
+    view.relay=relayFrame(view,focal(),innerWidth,innerHeight);
     draw(view,focal(),scale);dirty=false;
+    if(now-update<=60)updateProbe();
   }
   if(now-update>60){instruments();update=now}
   if(paused)return;

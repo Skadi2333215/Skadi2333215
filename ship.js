@@ -1,3 +1,6 @@
+import {HULL_UNIT,RELAY_UNIT} from "./flight.js?v=23";
+import {relayMesh} from "./probe.js?v=23";
+
 // A swept twin-engine lifting body. Positive Z points towards the exhaust.
 function airframe(){
   const vertices=[];
@@ -126,19 +129,21 @@ export function spacecraft(gl){
   shader(gl.VERTEX_SHADER,`#version 300 es
     layout(location=0) in vec3 vertex;
     layout(location=1) in vec3 pigment;
+    layout(location=2) in float material;
+    flat out highp int surface;
     uniform mat3 basis;
     uniform vec3 offset;
     uniform vec2 lens;
     uniform highp int pass;
-    uniform float throttle;
+    uniform float throttle,depthUnit;
     out vec3 pos,paint,body;
     flat out vec3 nozzle;
     out vec2 uv;
     void main(){
-      body=vertex;nozzle=vec3(0.);pos=offset+basis*vertex;
+      surface=int(material);body=vertex;nozzle=vec3(0.);pos=offset+basis*vertex;
       paint=pigment;
       uv=vec2(0);
-      if(pass>0){
+      if(pass==1||pass==2){
         vec2 corner=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
         uv=corner*2.-1.;
         nozzle=offset+basis*vec3(gl_InstanceID==0?-.345:.345,.006,.958);
@@ -154,16 +159,17 @@ export function spacecraft(gl){
           return;
         }
       }
-      gl_Position=vec4(pos.xy*lens*2.,-1.002*pos.z-.20,-pos.z);
+      gl_Position=vec4(pos.xy*lens*2.,-1.002*pos.z-.20*depthUnit,-pos.z);
     }`);
   shader(gl.FRAGMENT_SHADER,`#version 300 es
     precision highp float;
+    flat in highp int surface;
     in vec3 pos,paint,body;
     flat in vec3 nozzle;
     in vec2 uv;
     uniform highp int pass;
     uniform float seconds,throttle;
-    uniform vec3 keyLight,fillLight;
+    uniform vec3 keyLight,fillLight,planetLight;
     uniform vec2 irradiance;
     uniform mat3 basis,camera;
     uniform highp sampler3D noiseTex;
@@ -188,11 +194,11 @@ export function spacecraft(gl){
       vec3 local=vec3(abs(body.x)-.345,body.y-.006,body.z);
       float barrel=length(local.xy);
       // Round the specular highlight on longitudinal engine panels.
-      if(body.z>-.25&&body.z<.92&&barrel<.172&&barrel>.095&&abs(dot(N,basis[2]))<.45){
+      if(pass==0&&body.z>-.25&&body.z<.92&&barrel<.172&&barrel>.095&&abs(dot(N,basis[2]))<.45){
         vec3 radial=basis*vec3(normalize(local.xy),0.);
         if(dot(radial,N)>.9)N=normalize(mix(N,radial,.89));
       }
-      bool glass=paint.r<.05&&paint.g>.16;
+      bool glass=pass==3?(surface==1||surface==2):(paint.r<.05&&paint.g>.16);
       float brush=grain(body*vec3(120.,105.,7.));
       float alloy=paint.r>.4?.9:.66;
       float rough=glass?.135:clamp(.28+.09*brush+.14*(1.-paint.r),.19,.56);
@@ -215,6 +221,53 @@ export function spacecraft(gl){
       color+=vec3(.39,.69,1.22)*(base*.35*sat(dot(N,fillLight))+lobe(N,V,fillLight,f0,rough))*irradiance.y;
       vec3 rim=vec3(1.,.5,.2)*irradiance.x*sat(dot(N,keyLight)+.17)+vec3(.25,.57,1.)*(.23+.65*irradiance.y);
       color+=rim*pow(1.-nv,4.)*.55;
+      if(pass==3){
+        // Soft light from the nearby gas giant, strongest on exposed edges.
+        float bounce=sat(dot(N,planetLight));
+        color+=vec3(.52,.68,.96)*base*(.055+.46*bounce);
+        color+=vec3(.36,.48,.63)*fresnel*pow(sat(dot(R,planetLight)),6.);
+        vec3 axis=normalize(vec3(-.48,.74,.56));
+        vec3 rel=body-vec3(0.,.243,0.);
+        if(surface==1){
+          // A low-contrast anti-reflective cover over fine silver conductors.
+          vec2 grid=vec2((abs(body.x)-.413)/.0238,body.y/.018);
+          vec2 px=max(fwidth(grid),vec2(.0001));
+          vec2 bars=1.-smoothstep(vec2(.0),px*.56,abs(fract(grid+.5)-.5));
+          float line=max(bars.x,bars.y)*(1.-smoothstep(.16,.85,max(px.x,px.y)));
+          float tile=grain(vec3(floor(grid),7.))*(1.-smoothstep(.35,1.,px.x));
+          float sheen=pow(sat(1.-abs(body.y+.07*body.x+.08*R.y)),16.);
+          color=color*.34+vec3(.003,.009,.029)*(.8+.42*tile)
+            +vec3(.016,.027,.055)*sheen+vec3(.018,.024,.034)*line;
+          color*=.56+.44*smoothstep(.28,.45,abs(body.x));
+        }else if(surface==2){
+          vec2 p=(body.xy-vec2(-.068,.004))/.036;
+          float glint=exp(-18.*dot(p-vec2(.36,.42),p-vec2(.36,.42)));
+          color=color*.18+vec3(.004,.028,.046)*dot(p,p)+vec3(.13,.25,.32)*glint;
+        }else if(surface==3){
+          vec3 u=normalize(cross(axis,vec3(0,0,1)));
+          vec2 p=vec2(dot(rel,u),dot(rel,cross(axis,u)));
+          float spoke=abs(sin(8.*atan(p.y,p.x)));
+          float seam=1.-smoothstep(.01,.035+fwidth(spoke),spoke);
+          float shade=smoothstep(.012,.26,length(p));
+          vec3 dishN=normalize(axis-2.27*(rel-axis*dot(axis,rel)));
+          float skyLight=sat(dot(basis*dishN,fillLight));
+          float reflectedPlanet=sat(dot(basis*dishN,planetLight));
+          float sheen=pow(sat(dot(reflect(-V,basis*dishN),planetLight)),8.);
+          color=(.48*color+base*(.052+.21*skyLight+.46*reflectedPlanet+.06*shade)
+            +vec3(.22,.29,.4)*sheen)*(1.-.34*seam);
+          color*=.5+.5*smoothstep(.027,.087,length(p));
+        }else if(surface==4){
+          color+=base*(.085+.09*grain(body*95.)+.07*grain(body*210.));
+        }else if(surface==5){
+          float blade=fract(body.y*112.);
+          color*=.24+1.4*smoothstep(.34,.92,blade);
+        }else{
+          float recess=smoothstep(.08,.205,abs(body.x));
+          float deck=1.-smoothstep(.095,.154,abs(body.y));
+          color*=1.-.36*recess*deck*(1.-smoothstep(.17,.3,abs(body.x)));
+        }
+        return pow(1.-exp(-color*2.1),vec3(.48));
+      }
       // The hot engine lip casts blue light back onto the aft fuselage.
       vec3 bulb=basis*vec3(-local.xy,1.01-local.z);
       float light=.009*throttle/(.009+dot(bulb,bulb));
@@ -265,7 +318,7 @@ export function spacecraft(gl){
       return 1.-exp(-color*stepSize*throttle*6.);
     }
     void main(){
-      if(pass==0)pixel=vec4(metal(),1.);
+      if(pass==0||pass==3)pixel=vec4(metal(),1.);
       else if(pass==1){
         float r=length(uv);
         float bloom=.57*exp(-r*r*49.)+.21*exp(-r*r*5.8);
@@ -276,34 +329,47 @@ export function spacecraft(gl){
   gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
   const u=name=>gl.getUniformLocation(program,name);
-  const vao=gl.createVertexArray(),mesh=airframe();
-  gl.bindVertexArray(vao);
-  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW);
-  for(let i=0;i<2;i++){
-    gl.enableVertexAttribArray(i);
-    gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,12*i);
+  function upload(mesh,stride=6){
+    const vao=gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW);
+    for(let i=0;i<2;i++){
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i,3,gl.FLOAT,false,stride*4,12*i);
+    }
+    if(stride===7){
+      gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(2,1,gl.FLOAT,false,28,24);
+    }
+    gl.bindVertexArray(null);
+    return {vao,count:mesh.length/stride};
   }
-  gl.bindVertexArray(null);
-  return (s,focal,aspect,key,fill,camera,diskPower,starPower)=>{
+  const ship=upload(airframe()),probe=upload(relayMesh(),7);
+  return (s,focal,aspect,key,fill,camera,diskPower,starPower,relay=null)=>{
+    const pose=relay||s.hull,mesh=relay?probe:ship;
     gl.useProgram(program);
     gl.uniform1i(u("noiseTex"),0);
     gl.uniform1i(u("sky"),1);
     gl.uniformMatrix3fv(u("camera"),false,camera);
-    gl.uniformMatrix3fv(u("basis"),false,s.hull.matrix);
-    gl.uniform3fv(u("offset"),s.hull.offset);
+    gl.uniformMatrix3fv(u("basis"),false,pose.matrix);
+    gl.uniform3fv(u("offset"),pose.offset);
     gl.uniform2f(u("lens"),focal,focal/aspect);
+    if(relay)gl.uniform3fv(u("planetLight"),relay.planetLight);
     gl.uniform3fv(u("keyLight"),key);
     gl.uniform3fv(u("fillLight"),fill);
     gl.uniform2f(u("irradiance"),diskPower,starPower);
     gl.uniform1f(u("throttle"),s.engine+.5*s.jet);
     gl.uniform1f(u("seconds"),s.t);
     gl.enable(gl.DEPTH_TEST);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.uniform1i(u("pass"),0);
-    gl.bindVertexArray(vao);
-    gl.drawArrays(gl.TRIANGLES,0,mesh.length/6);
+    gl.uniform1f(u("depthUnit"),relay?.sharedDepth?HULL_UNIT/RELAY_UNIT:1);
+    if(relay||!s.relay?.sharedDepth)gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.depthFunc(gl.LESS);
+    gl.uniform1i(u("pass"),relay?3:0);
+    gl.bindVertexArray(mesh.vao);
+    gl.drawArrays(gl.TRIANGLES,0,mesh.count);
     gl.bindVertexArray(null);
+    if(relay){gl.disable(gl.DEPTH_TEST);return}
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
     for(const pass of [1,2]){
       gl.uniform1i(u("pass"),pass);

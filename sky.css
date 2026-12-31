@@ -65,7 +65,6 @@ kbd{font:11px Consolas,monospace;border:1px solid #bfd5ef55;border-radius:4px;co
  #readout.arrived #visit{animation:dock .65s ease-out}
  @keyframes dock{from{opacity:0;transform:translateY(9px)}}
 }
-#visit,nav a{color:var(--amber)}
 .panel{position:absolute;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 59px);left:var(--edge);width:min(406px,100% - 2 * var(--edge));max-height:70%;overflow:auto;background:linear-gradient(130deg,#0e1a2ece,#040914e8 75%);border:1px solid #b9d5f62e;border-radius:12px;backdrop-filter:blur(20px);box-shadow:inset 0 1px #d5ebff14,0 12px 46px #0006;padding:6px 18px 10px;touch-action:pan-y}
 .panel small{font:550 14px system-ui,"Microsoft YaHei",sans-serif;letter-spacing:.06em;color:#f3f8ff}
 .panel .row+.row{border-top:1px solid #ffffff18}
@@ -76,12 +75,12 @@ nav .lock strong{font-weight:600}
 nav .summary{display:block;margin-top:3px;font-size:12px;color:#b9cce3}
 nav .row:has(.lock):is(:hover,:focus-within){background:linear-gradient(90deg,transparent,#92caff0d 22%,transparent)}
 nav .row:has(.lock):is(:hover,:focus-within) .planet{filter:drop-shadow(0 0 8px #7abaff54) brightness(1.18)}
-nav .route:hover,#fly:hover,nav a:hover,#visit:hover{color:white}
+nav .route:hover,#fly:hover,#visit:hover{color:white}
 #menu[aria-expanded=true],#help[aria-expanded=true]{color:var(--amber)}
 #language{font-size:12px;color:var(--ice)}
 #language:hover,#language:focus-visible{color:var(--amber)}
-nav a,.route{font-size:12px}
-nav a{margin-left:18px}
+.route{font-size:12px;margin-left:12px}
+nav .lock:disabled{cursor:default;color:inherit}
 .route:before{content:"";width:10px;height:11px;background:currentColor;clip-path:polygon(0 44%,100% 0,58% 100%,48% 55%)}
 .planet{display:block;flex:none;width:46px;aspect-ratio:1;background:url("./destinations.webp?v=14") 0 0/400% 100% no-repeat}
 .p2{background-position:33.333% 0}
@@ -115,7 +114,6 @@ p{margin:6px 0 10px}
  #readout.arrived #visit{padding:0 9px}
  #data{font-size:10px}
  .panel{padding-inline:12px}
- nav a{margin-left:12px}
  nav .lock{font-size:12px;gap:7px}
  nav .summary{font-size:11px}
  nav .row+.row{min-height:64px}
@@ -148,7 +146,6 @@ p{margin:6px 0 10px}
  .tools button{min-width:39px}
  nav .lock{gap:7px;padding-inline:0}
  .planet{width:30px}
- nav a{margin-left:5px}
  #home svg{width:25px}
  #details .row{font-size:11px}
 }
@@ -156,3 +153,20 @@ p{margin:6px 0 10px}
 #boost:active,#brake:active{background:#b4e6ff33;border-color:#c7f3ff;box-shadow:inset 0 0 16px #a7e0ff36}
 @media(max-width:360px){#boost{bottom:190px}}
 @media(max-height:450px){#brake{bottom:62px}#boost{bottom:124px}}
+
+#beacon{position:fixed;transform:translate(-50%,-50%);min-width:44px;min-height:44px}
+#beacon i{position:absolute;border-radius:50%;pointer-events:none}
+#readLog{position:absolute;bottom:23%;left:50%;transform:translateX(-50%);padding:0 20px;background:#091625da;border:1px solid #ffcf9966;border-radius:24px;color:var(--amber)}
+#letter{margin:auto 5vw auto auto;width:min(410px,90vw);max-height:84dvh;padding:clamp(20px,3vw,36px);border:1px solid #bedafa42;border-radius:12px;background:linear-gradient(145deg,#112237ef,#060e1af5);color:#e1ebf6;line-height:1.85;user-select:text}
+#letter::backdrop{background:#02081342}
+#letter small{color:var(--amber);font:var(--mono);letter-spacing:.13em}
+#letter h2{margin:12px 0 24px;font-weight:500;letter-spacing:.06em}
+#letter p:last-child{margin-bottom:0}
+#seal{position:absolute;right:10px;top:10px;font-size:22px}
+.exposure{height:74px;overflow:hidden;background:radial-gradient(ellipse at 71% 50%,#ffdda2 0%,#d7925444 4%,transparent 45%),#030712}
+.exposure:after{content:"";display:block;position:relative;top:50%;height:1px;transform:rotate(-4deg);background:linear-gradient(90deg,transparent,#f6d7b5,#fff,transparent);box-shadow:0 0 7px #ffcd83}
+@media(max-width:380px){.tools:has(#archive:not([hidden])) button{min-width:36px}header:has(#archive:not([hidden])) #home svg{display:none}}
+@media(min-width:840px){#letter{width:min(410px,39vw);margin-right:3vw}}
+#beacon i{width:4px;height:4px;background:#fffce6;box-shadow:0 0 4px 2px #ffbd66,0 0 12px 5px #ff973fcc}
+#beacon i:before{content:"";position:absolute;inset:2px -12px;background:linear-gradient(90deg,transparent,#ffe9b8,transparent)}
+#beacon:hover i,#beacon:focus-visible i{outline:1px solid #ffda92;outline-offset:7px}

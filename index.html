@@ -5,17 +5,32 @@
 <meta name="theme-color" content="#030610">
 <title>Skadi · 深空探索</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="sky.css?v=14">
+<link rel="stylesheet" href="sky.css?v=22">
 <canvas id="world" aria-label="深空星系。拖动转向，W 抬头，S 俯冲，A D 转向，空格超级喷气，B 制动。按问号查看操作。"></canvas>
 <picture id="poster">
 <source media="(orientation:portrait)" srcset="launch-mobile.webp?v=16">
 <img src="launch.webp?v=16" alt="" fetchpriority="high">
 </picture>
 <img id="movie" hidden alt="Skadi 深空巡航动画">
+<button id="beacon" hidden>
+<i></i></button>
+<dialog id="letter" aria-labelledby="letterTitle">
+<form method="dialog"><button id="seal" autofocus>×</button></form>
+<small>ORBITAL RELAY　 /　 01</small>
+<h2 id="letterTitle" data-en="One more orbit">再绕一圈</h2>
+<p data-en="Lin,">阿林，</p>
+<p data-en="On your last shift you asked me to take a picture of the rings. I sent you a perfect circle. You laughed. “I meant from the side, like the line of light under a door.”">你值最后一班岗那天，让我拍一张星环。我发给你一个正圆。你笑了，说想从侧面看，像门缝底下透进来的那道光。</p>
+<p data-en="It took me eleven years to cross the plane of the rings. This morning, for three seconds, I got it right.">我用了十一年才飞到星环的平面上。今天早晨，有那么三秒钟，我拍对了。</p>
+<div class="exposure" aria-hidden="true"></div>
+<p data-en="Your station went quiet years ago. I sent the picture anyway.">你的空间站已经沉默了好多年。我还是把照片发了过去。</p>
+<p data-en="You always took a while to answer. I’ll go around once more.">你以前回信也慢。我再绕一圈。</p>
+</dialog>
 <div id="hud">
+<button id="readLog" hidden data-en="Read log">读取日志</button>
 <header>
 <a id="home" href="https://github.com/Skadi2333215" aria-label="返回 Skadi 的 GitHub 主页"><svg viewBox="0 0 44 34"><circle cx="22" cy="17" r="11"/><ellipse cx="22" cy="17" rx="21" ry="4" transform="rotate(-21 22 17)"/></svg>Skadi</a>
 <div class="tools">
+<button id="archive" hidden><svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg></button>
 <button id="language">EN</button>
 <button id="help" aria-controls="guide" title="驾驶说明  /" aria-label="驾驶说明"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.3Q12 12.4 12 14m0 2.7v.1"/></svg></button>
 <button id="pause" title="暂停  P" aria-label="暂停"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/><path d="M7 4l12 8-12 8z"/></svg></button>
@@ -32,7 +47,7 @@
 <div id="progress" hidden><i></i></div>
 <div id="details" hidden>
 <div id="info"></div>
-<div class="row"><button id="fly">自动导航</button><button id="match">伴飞</button><a id="visit" target="_blank" rel="noopener">仓库 ↗</a><button id="unlock" title="取消锁定" aria-label="取消锁定">×</button></div>
+<div class="row"><button id="fly">自动导航</button><button id="match">伴飞</button><a id="visit" hidden target="_blank" rel="noopener" data-en="Open repo ↗">进入仓库 ↗</a><button id="unlock" title="取消锁定" aria-label="取消锁定">×</button></div>
 </div>
 </section>
 <section id="guide" class="panel" hidden>
@@ -40,17 +55,18 @@
 <p class="desktop" data-en="Drag to steer. Release the mouse or press Esc to free the cursor. Use arrows or A/D to turn, W/S to pitch and Q/E to roll.">飞船持续前进。按住鼠标左键连续转向，松开或按 Esc 释放光标。也可用方向键掌舵，A / D 左右转向，W / S 抬头与俯冲，Q / E 横滚。</p>
 <p class="touch" data-en="Steer with the left joystick or swipe on the right. Hold Boost to accelerate. Tap Brake to stop and swipe to resume.">飞船持续前进。左侧摇杆或右侧滑动掌舵。按住喷气可持续加速，轻点制动停船。滑动可再次起飞。</p>
 <p class="desktop" data-en="Hold Shift to accelerate, Space for a burst and B to stop. Steer or accelerate to resume. The hollow circle shows your direction of travel.">按住 Shift 加速。空格触发超级喷气，长按持续加速，B 刹停。再次掌舵或加速起飞。空心圆标出实际速度方向。</p>
-<p data-en="Select a planet to lock on. Choose Fly in Projects to enter orbit. Steer to take over. Sync matches the planet’s velocity. Repo opens GitHub in a new tab.">点选星球可锁定方向。打开项目导航，选择自动导航，飞船会减速抵达近地轨道。点击「仓库」在新标签页查看项目。随时掌舵即可接管。伴飞可匹配星球速度。</p>
+<p data-en="Select a planet to lock on. Choose Fly in Projects to approach the planet. Once docked, select Open repo to view the project in a new tab. Steer to take over. Sync matches the planet’s velocity.">点选星球可锁定方向。在「项目导航」里选择「自动导航」。飞船停靠后，点击「进入仓库」即可在新标签页查看项目。随时掌舵即可接管。伴飞可匹配星球速度。</p>
 <p data-en="Near a project, release the controls for 1.5 seconds to start docking. Steer or accelerate to leave.">贴近项目星球，松开操控并停止加速满 1.5 秒后，飞船才会平缓减速停靠。掌舵或加速可离开。</p>
+<p data-en="While following a probe, take the controls to approach slowly. Boosting straight into it can send your ship tumbling. Wait for stabilization before steering again.">跟随探测器并稳定伴飞后，接管驾驶可缓慢靠近。正对探测器喷气加速可能导致撞击翻滚，待姿态稳定后可重新操控。</p>
 <p class="desktop" data-en="N Projects · H Hide HUD · P Pause · C Pilot / cruise · Esc Back">N 导航 · H 观景 · P 暂停 · C 切换驾驶 · Esc 返回</p>
 <p class="touch" data-en="Tap the screen to restore the controls.">观景时轻点画面恢复仪表。</p>
 </section>
 <nav id="nav" class="panel" hidden aria-label="项目导航">
 <div class="row"><small data-en="Destinations">项目导航</small><button class="close" aria-label="关闭导航">×</button></div>
-<div class="row"><button class="lock" aria-label="锁定事历"><i class="planet p1"></i><span><strong data-en="Dayplan">事历</strong><span class="summary" id="summary1" data-en="Calendar, tasks & classes">日历、待办与课表</span></span></button><button class="route" aria-label="自动导航至事历">自动导航</button><a href="https://github.com/Skadi2333215/dayplan-releases" target="_blank" rel="noopener" aria-label="打开事历仓库">仓库 ↗</a></div>
-<div class="row"><button class="lock" aria-label="锁定知网文献检索"><i class="planet p2"></i><span><strong data-en="CNKI Research">知网文献检索</strong><span class="summary" id="summary2" data-en="Find & export papers">检索文献并导出表格</span></span></button><button class="route" aria-label="自动导航至知网文献检索">自动导航</button><a href="https://github.com/Skadi2333215/cnki-research" target="_blank" rel="noopener" aria-label="打开知网文献检索仓库">仓库 ↗</a></div>
-<div class="row"><button class="lock" aria-label="锁定Fadely"><i class="planet p3"></i><span><strong data-en="Fadely">Fadely</strong><span class="summary" id="summary3" data-en="Self-deleting screenshots">截图复制后自动清理</span></span></button><button class="route" aria-label="自动导航至Fadely">自动导航</button><a href="https://github.com/Skadi2333215/Fadely" target="_blank" rel="noopener" aria-label="打开Fadely仓库">仓库 ↗</a></div>
-<div class="row"><button class="lock" aria-label="锁定研究假设生成器"><i class="planet p4"></i><span><strong data-en="Hypothesis Generator">研究假设生成器</strong><span class="summary" id="summary4" data-en="Traceable hypotheses">生成可追溯的研究假设</span></span></button><button class="route" aria-label="自动导航至研究假设生成器">自动导航</button><a href="https://github.com/Skadi2333215/hypothesis-generator-openclaw-skill" target="_blank" rel="noopener" aria-label="打开研究假设生成器仓库">仓库 ↗</a></div>
+<div class="row"><button class="lock" data-repo="dayplan-releases" aria-label="锁定事历"><i class="planet p1"></i><span><strong data-en="Dayplan">事历</strong><span class="summary" id="summary1" data-en="Calendar, tasks & classes">日历、待办与课表</span></span></button><button class="route" aria-label="自动导航至事历">自动导航</button></div>
+<div class="row"><button class="lock" data-repo="cnki-research" aria-label="锁定知网文献检索"><i class="planet p2"></i><span><strong data-en="CNKI Research">知网文献检索</strong><span class="summary" id="summary2" data-en="Find & export papers">检索文献并导出表格</span></span></button><button class="route" aria-label="自动导航至知网文献检索">自动导航</button></div>
+<div class="row"><button class="lock" data-repo="Fadely" aria-label="锁定Fadely"><i class="planet p3"></i><span><strong data-en="Fadely">Fadely</strong><span class="summary" id="summary3" data-en="Self-deleting screenshots">截图复制后自动清理</span></span></button><button class="route" aria-label="自动导航至Fadely">自动导航</button></div>
+<div class="row"><button class="lock" data-repo="hypothesis-generator-openclaw-skill" aria-label="锁定研究假设生成器"><i class="planet p4"></i><span><strong data-en="Hypothesis Generator">研究假设生成器</strong><span class="summary" id="summary4" data-en="Traceable hypotheses">生成可追溯的研究假设</span></span></button><button class="route" aria-label="自动导航至研究假设生成器">自动导航</button></div>
 </nav>
 <div id="stick" hidden><i></i></div>
 <button class="touch" id="boost" data-en="Boost">喷气</button>
@@ -61,4 +77,4 @@
 <button id="mode"><svg viewBox="0 0 24 24"><path d="M3 19l9-16 9 16-9-4zM12 15V8"/></svg><span>接管驾驶</span><kbd>C</kbd></button>
 </footer>
 </div>
-<script type="module" src="orbit.js?v=16"></script>
+<script type="module" src="orbit.js?v=23"></script>
