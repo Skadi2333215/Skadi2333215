@@ -1,5 +1,5 @@
-import {projects,add,cross,dot,len,unit,clamp,create,chase,focalLength,engage,navigate,pilot,step,metrics,STEP,KM} from "./flight.js?v=14";
-import {engine} from "./renderer.js?v=14";
+import {projects,add,cross,dot,len,unit,clamp,create,chase,focalLength,engage,navigate,pilot,step,metrics,STEP,KM} from "./flight.js?v=15";
+import {engine} from "./renderer.js?v=15";
 
 const $=id=>document.getElementById(id),canvas=$("world");
 const s=create(), keys=new Set(), touches=new Map();

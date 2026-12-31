@@ -1,6 +1,6 @@
-import {debris} from "./debris.js?v=14";
+import {debris} from "./debris.js?v=15";
 import {spacecraft} from "./ship.js?v=14";
-import {unit,mul,cross,len,add,dot,clamp,LENS_SCALE} from "./flight.js?v=14";
+import {unit,mul,cross,len,add,dot,clamp,LENS_SCALE} from "./flight.js?v=15";
 import {optics} from "./optics.js?v=14";
 
 // Sample the angular size of the two light sources from the hull. A nearby

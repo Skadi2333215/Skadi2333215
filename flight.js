@@ -218,7 +218,7 @@ export const idle=()=>({z:0,yaw:0,pitch:0,roll:0,turbo:false,fast:false,brake:fa
 // Keep the destinations and hull legible without changing the simulation.
 const portrait=aspect=>clamp((aspect-1)*1.25,0,1);
 export function focalLength(s,aspect){
-  return Math.min(.68+.174*portrait(aspect),.78*aspect)*
+  return Math.min(.75+.18*portrait(aspect),.86*aspect)*
     (1-.065*s.wide-.095*s.jet-.115*Math.max(0,(s.engine-.47)/.53));
 }
 
@@ -234,7 +234,9 @@ export function chase(s,dt,lens,aspect){
   s.follow={f,u};
   const pitch=-Math.min(.095,.105*aspect/lens)-s.tilt;
   const front=rotate(f,right,pitch),top=rotate(u,right,pitch);
-  const distance=Math.max(9.7,22.8*lens,10.5*lens/aspect)*(1+.12*s.engine+.57*wide)*(1-.26*portrait(aspect));
+  // Pull back for scale, keeping the silhouette readable on narrow screens.
+  const framing=2.6-1.35*portrait(aspect);
+  const distance=Math.max(9.7,22.8*lens,10.5*lens/aspect)*(1+.12*s.engine+.57*wide)*framing;
   const height=distance*Math.min(.32,.17*aspect/lens);
   const lateral=wide*.135*Math.sin(s.t*.19)*distance;
   const offset=add(add(mul(front,-distance),top,height),right,lateral);
