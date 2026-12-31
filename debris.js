@@ -1,6 +1,6 @@
 // Orbital rubble uses indexed, subdivided icospheres. Each chunk has its own spin,
 // shape, inclination and radius. Luminous trails use the same depth projection.
-import {projects,add,unit} from "./flight.js?v=15";
+import {projects,add,unit} from "./flight.js?v=16";
 
 function rock(detail){
   const t=(1+Math.sqrt(5))/2;
@@ -216,10 +216,10 @@ export function debris(gl){
   };
   const population=Array.from({length:1380},(_,j)=>{
     const id=j*17,outer=rnd(id+7)>.32;
-    const radius=outer?34+13*rnd(id):18+8*rnd(id);
+    const radius=outer?67+4*rnd(id):33+14*rnd(id);
     const tilt=(outer?-.09:.28)+(rnd(id+2)-.5)*.27;
     const bank=.2*(rnd(id+3)-.5);
-    return {id,radius,angle:Math.PI*2*rnd(id+1)+.18,rate:.009*(34/radius)**1.5,
+    return {id,radius,angle:Math.PI*2*rnd(id+1)+.18,rate:.009*(61/radius)**1.5,
       size:.012+.17*rnd(id+4)**5,ct:Math.cos(tilt),st:Math.sin(tilt),cb:Math.cos(bank),sb:Math.sin(bank)};
   });
   const tiers=[1,2,3,4].map(level=>{

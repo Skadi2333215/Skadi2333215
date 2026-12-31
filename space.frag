@@ -209,7 +209,7 @@ float elevation(vec3 v,int id){
     float terrain=fbm(v*6.,5);
     if(id==5)return .19*terrain+.055*sin(5.*v.y+3.*v.x);
     float d=length(v-normalize(vec3(-.74,.19,.65)));
-    return .035*terrain+.007*exp(-abs(d-.29)*110.)-.016*(1.-smoothstep(.22,.295,d));
+    return (.035*terrain+.007*exp(-abs(d-.29)*110.)-.016*(1.-smoothstep(.22,.295,d)))/3.;
 }
 float terrainHit(vec3 ro,vec3 rd,float t,int id){
     // At the horizon a ray may spend a long time just above a ridge.
@@ -505,7 +505,7 @@ void main(){
             float sun=sat(dot(norm,normalize(-b.xyz))+.09);
             float blue=sat(dot(norm,normalize(star.xyz-b.xyz)));
             float optical=max(0.,-h.y)*vec4(85.,147.,74.,87.)[j]/(b.w*b.w);
-            float air=exp(-optical)+.014*exp(-optical*.26);
+            float air=smoothstep(0.,.14,h.x/b.w)*(exp(-optical)+.014*exp(-optical*.26))*smoothstep(-.18,-.09,h.y/(b.w*b.w));
             vec3 tint=i==0?vec3(1.,.83,.63):i==1?vec3(1.,.41,.12):i==8?vec3(.65,.28,1.):vec3(.065,.37,1.);
             vec3 scatter=tint*(.009+1.64*sun)+vec3(.07,.32,.89)*blue*.62;
             col=col*exp(-air*1.62)+air*scatter;

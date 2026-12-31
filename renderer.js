@@ -1,6 +1,6 @@
-import {debris} from "./debris.js?v=15";
+import {debris} from "./debris.js?v=16";
 import {spacecraft} from "./ship.js?v=14";
-import {unit,mul,cross,len,add,dot,clamp,LENS_SCALE} from "./flight.js?v=15";
+import {unit,mul,cross,len,add,dot,clamp,LENS_SCALE} from "./flight.js?v=16";
 import {optics} from "./optics.js?v=14";
 
 // Sample the angular size of the two light sources from the hull. A nearby
@@ -26,7 +26,7 @@ export async function engine(canvas){
   if(!gl)throw Error("WebGL 2");
   const sky=new Image();
   sky.src="./milkyway.webp?v=14";
-  const [src]=await Promise.all([fetch("./space.frag?v=14").then(r=>r.text()),sky.decode()]);
+  const [src]=await Promise.all([fetch("./space.frag?v=16").then(r=>r.text()),sky.decode()]);
 
   const parallel=gl.getExtension("KHR_parallel_shader_compile");
   const program=gl.createProgram();

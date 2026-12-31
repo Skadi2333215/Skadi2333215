@@ -1,5 +1,5 @@
 // Distances in scene units. Simulated kilometres are for the instruments only.
-export const KM=3200, STEP=1/120, LENS_SCALE=2.15;
+export const KM=3200, STEP=1/120, LENS_SCALE=3.87;
 export const add=(a,b,s=1)=>[a[0]+s*b[0],a[1]+s*b[1],a[2]+s*b[2]];
 export const mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s];
 export const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
@@ -11,19 +11,23 @@ const rotate=(a,n,t)=>add(add(mul(a,Math.cos(t)),cross(n,a),Math.sin(t)),n,dot(a
 const approach=(a,b,amount)=>{const v=add(b,a,-1);return add(a,v,Math.min(1,amount/(len(v)||1)))};
 // Inclined circular orbits. Child velocities include the parent's translation.
 export const projects=[0,1,2,9];
-const spacing=1.7, orbitalRate=2.5/spacing;
+// Orbit radius, initial direction, body radius, tangential speed, inclination, parent.
+// Separate orbital shells leave room for the two moons and the outer ice ring.
 const orbits=[
-  [[-7,1.9,32],2.88,-.0105,.07],
-  [[46,-5,5],2.15,.0078,-.09],
-  [[-35,6,-46],2.66,.0056,.16],
-  [[41,17,55],4.5,.0039,-.08],
-  [[-3.4,.44,2.9],.52,.129,.16,1],
-  [[-9,-4,-22],.82,-.016,.32],
-  [[-38,-10,13],1.56,.0088,-.3],
-  [zero,2.598*LENS_SCALE,0,0],
-  [[3.1,3.9,-5.5],.53,-.089,.22,0],
-  [[21,6,-29],2.04,-.009,.18]
-].map(([p,r,w,k,parent])=>({p:parent==null?mul(p,spacing):p,r,w:parent==null?w*orbitalRate:w,parent,axis:unit([k,1,(-p[1]-k*p[0])/(p[2]||1)])}));
+  [96,[-7,1.9,32],8.64,-.86,.07],
+  [161,[46,-5,5],6.45,.91,-.09],
+  [190,[-35,6,-46],7.98,.81,.16],
+  [222,[41,17,55],9,.69,-.08],
+  [13.5,[-3.4,.44,2.9],1.56,.58,.16,1],
+  [60,[-9,-4,-22],2.46,-.96,.32],
+  [139,[-38,-10,13],4.68,.91,-.3],
+  [0,zero,2.598*LENS_SCALE,0,0],
+  [22,[3.1,3.9,-5.5],1.59,-.66,.22,0],
+  [127,[21,6,-29],6.12,-.82,.18]
+].map(([radius,p,r,speed,k,parent])=>({
+  p:mul(unit(p),radius),r,w:radius?speed/radius:0,parent,
+  axis:unit([k,1,(-p[1]-k*p[0])/(p[2]||1)])
+}));
 export function system(t){
   const bodies=[];
   for(const o of orbits){
@@ -43,13 +47,14 @@ export function turn(s,yaw,pitch,roll=0){
   s.u=rotate(cross(right,s.f),s.f,roll);
 }
 // Cruise uses the same velocity and avoidance rules as manual flight.
+const launchOffset=[10.7,.7,14.4];
 const tour=[
-  [0,[3.95,.57,2.25]], [7,[-1,2.4,15]], [1,[-4.4,1.5,2.8]],
-  [3,[-10,-2,-5]], [1,[.65,1.48,2.84]], [7,[14,-2,-4]],
-  [9,[4,1,2]], [2,[5,1,1]], [5,[-2,.6,-2]], [6,[3,1,-1]], [0,[4,.5,6]]
+  [0,[11.85,1.71,6.75]], [7,[-1.9,4.56,28.5]], [1,[-13.2,4.5,8.4]],
+  [3,[-19,-3.8,-9.5]], [1,[1.95,4.44,8.52]], [7,[26.6,-3.8,-7.6]],
+  [9,[12,3,6]], [2,[15,3,3]], [5,[-6,1.8,-6]], [6,[9,3,-3]], [0,launchOffset]
 ];
 export function create(){
-  const p=add(system(0)[0].p,[4,.5,6]), f=unit([-.123,.015,-1]);
+  const p=add(system(0)[0].p,launchOffset), f=unit([-.123,.015,-1]);
   return {p,f,u:unit(cross(cross(f,up),f)),v:mul(f,1.55),t:0,b:system(0),auto:true,wide:1,tilt:0,route:-1,arrived:false,
     burst:0,jet:0,bank:0,engine:.5,parked:false,steer:0,lift:0,
     leg:0,age:0,match:-1,slow:false,boost:false};
@@ -68,8 +73,8 @@ function cruise(s,dt){
       dir=unit(add(dir,away,-1.3*(safe-miss)/Math.max(.2,ahead)));
     }
   }
-  const speed=Math.min(4.2,Math.sqrt(1.9*dist),.07+dist*.52);
-  s.v=approach(s.v,add(b.v,dir,speed),dt*1.25);
+  const speed=Math.min(8.4,Math.sqrt(3.8*dist),.07+dist*.52);
+  s.v=approach(s.v,add(b.v,dir,speed),dt*2.5);
   // Frame the first ring and the lens together, then follow the arriving world.
   const weight=s.leg===0?1.34:0;
   const gaze=unit(add(unit(delta),unit(mul(s.p,-1)),weight));
@@ -127,13 +132,13 @@ function inbound(s,dt){
   const b=s.b[s.route],d=add(b.p,s.p,-1),dir=unit(d);
   const gap=len(d)-b.r-.18;
   const course=approachCourse(s,dir,len(d)-b.r);
-  const speed=clamp(Math.min(gap*1.12,Math.sqrt(7*Math.max(0,gap))),-.3,10.5);
+  const speed=clamp(Math.min(gap*1.12,Math.sqrt(16*Math.max(0,gap))),-.3,22);
   const closing=s.softDock?clamp(gap*.85,-.1,.5):speed;
   const travel=add(b.v,course,s.arrived?0:closing);
   if(s.softDock)s.v=add(s.v,add(travel,s.v,-1),1-Math.exp(-2.5*dt));
-  else s.v=approach(s.v,travel,dt*5);
+  else s.v=approach(s.v,travel,dt*10);
   // Flare into a low pass, with the local horizon just above the nose.
-  const k=clamp(1-gap/3.3,0,1),flare=k*k*(3-2*k);
+  const k=clamp(1-gap/b.r,0,1),flare=k*k*(3-2*k);
   if(k>0&&!s.north)s.north=Math.abs(dot(dir,s.u))<.96?s.u:s.f;
   const axis=unit(cross(dir,s.north||s.u));
   // Level the bow for takeoff. The camera can still see the curved surface.
@@ -142,7 +147,7 @@ function inbound(s,dt){
   const vertical=rotate(cross(axis,dir),axis,angle);
   s.tilt+=(flare*(Math.acos(clamp(b.r/len(d),0,1))+.05)-s.tilt)*(1-Math.exp(-dt*3.6));
   face(s,gaze,dt,1.28,k>0?vertical:up);
-  if(Math.abs(gap)<.045&&len(add(s.v,b.v,-1))<.065&&dot(s.f,gaze)>.993)s.arrived=true;
+  if(Math.abs(gap)<.02&&len(add(s.v,b.v,-1))<.065&&dot(s.f,gaze)>.993)s.arrived=true;
 }
 export function engage(s){
   let best=Infinity;
@@ -199,7 +204,7 @@ export function step(s,c,dt=STEP){
   s.slow=false;
   for(const [i,b] of s.b.entries()){
     const d=add(b.p,s.p,-1),n=unit(d),relative=add(s.v,b.v,-1);
-    const floor=b.r+[.12,.14,.11,1.9,.055,.14,.09,2.5,.055,.12][i];
+    const floor=b.r+[.12,.14,.11,1.9,.055,.4,.09,2.5,.055,.12][i];
     const gap=len(d)-floor,closing=dot(n,relative);
     // Limit only the inward component. Preserve tangential travel and fly-bys.
     const miss=len(cross(relative,d))/Math.max(1e-6,len(relative));
@@ -235,7 +240,7 @@ export function chase(s,dt,lens,aspect){
   const pitch=-Math.min(.095,.105*aspect/lens)-s.tilt;
   const front=rotate(f,right,pitch),top=rotate(u,right,pitch);
   // Pull back for scale, keeping the silhouette readable on narrow screens.
-  const framing=2.6-1.35*portrait(aspect);
+  const framing=1.25*(1-.26*portrait(aspect));
   const distance=Math.max(9.7,22.8*lens,10.5*lens/aspect)*(1+.12*s.engine+.57*wide)*framing;
   const height=distance*Math.min(.32,.17*aspect/lens);
   const lateral=wide*.135*Math.sin(s.t*.19)*distance;
